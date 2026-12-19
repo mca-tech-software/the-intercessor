@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v1) - Stylesheet
+   The Intercessor (v2) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -1103,6 +1103,12 @@ body[data-theme="starry-night"] .filter-pill.active {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.field-toolbar-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .text-input,

@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v1</span>
+          <span class="version-pill">v2</span>
         </div>
       </div>
       <div class="header-actions">
@@ -182,9 +182,12 @@
 
         <div class="label-with-mic">
           <label class="field-label" for="prayer-text-input">Prayer Request</label>
-          <button type="button" class="btn btn-mic btn-sm" data-mic-target="prayer-text-input">
-            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-          </button>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-list-target="prayer-text-input" title="Insert or continue numbered list">1. List</button>
+            <button type="button" class="btn btn-mic btn-sm" data-mic-target="prayer-text-input">
+              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+            </button>
+          </div>
         </div>
         <textarea id="prayer-text-input" class="text-area" rows="5" placeholder="Write or dictate your prayer request..."></textarea>
         <p id="mic-status-prayer-text-input" class="mic-status hidden"></p>
@@ -227,9 +230,12 @@
 
         <div class="label-with-mic">
           <label class="field-label" for="additional-text-input">Additional Request</label>
-          <button type="button" class="btn btn-mic btn-sm" data-mic-target="additional-text-input">
-            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-          </button>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-list-target="additional-text-input" title="Insert or continue numbered list">1. List</button>
+            <button type="button" class="btn btn-mic btn-sm" data-mic-target="additional-text-input">
+              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+            </button>
+          </div>
         </div>
         <textarea id="additional-text-input" class="text-area" rows="4" placeholder="Write or dictate the follow-up request..." required></textarea>
         <p id="mic-status-additional-text-input" class="mic-status hidden"></p>
@@ -299,9 +305,12 @@
 
         <div class="label-with-mic">
           <label class="field-label" for="answered-explanation-input">Answer Explanation</label>
-          <button type="button" class="btn btn-mic btn-sm" data-mic-target="answered-explanation-input">
-            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-          </button>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-list-target="answered-explanation-input" title="Insert or continue numbered list">1. List</button>
+            <button type="button" class="btn btn-mic btn-sm" data-mic-target="answered-explanation-input">
+              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+            </button>
+          </div>
         </div>
         <textarea id="answered-explanation-input" class="text-area" rows="4" placeholder="Explain how God answered this prayer..."></textarea>
         <p id="mic-status-answered-explanation-input" class="mic-status hidden"></p>
@@ -390,7 +399,7 @@
             <button type="button" id="btn-export-json" class="btn btn-secondary">Export JSON Backup</button>
             <label class="btn btn-secondary file-btn">
               Restore JSON Backup
-              <input type="file" id="input-restore-json" accept=".json,application/json" hidden />
+              <input type="file" id="input-restore-json" accept=".json,.txt,application/json,text/plain" hidden />
             </label>
             <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
           </div>
@@ -401,7 +410,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 1
+              <strong>The Intercessor</strong> &mdash; Version 2
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>

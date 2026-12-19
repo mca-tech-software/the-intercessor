@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v1) - Offline-First Prayer Journal PWA
+   The Intercessor (v2) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 1;
+const APP_VERSION = 2;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -41,6 +41,7 @@ let swRegistration = null;
 // Voice Dictation State
 let activeRecognition = null;
 let activeMicTargetId = null;
+let isApplyingSpeech = false;
 
 // ==========================================================================
 // Persistence & Helpers
@@ -710,8 +711,141 @@ function openAnsweredModal(prayer, ansItem) {
 }
 
 // ==========================================================================
-// Voice Dictation (Web Speech API)
+// Numbered List Helpers & Smarter Voice Dictation (Web Speech API)
 // ==========================================================================
+
+function getNextListNumber(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    const match = /^(\d+)\.\s*/.exec(trimmed);
+    if (match) {
+      return parseInt(match[1], 10) + 1;
+    }
+    break;
+  }
+  return 1;
+}
+
+function insertNumberedListItem(targetId) {
+  const textarea = document.getElementById(targetId);
+  if (!textarea) return;
+
+  if (activeRecognition && activeMicTargetId === targetId) {
+    pauseDictationForEdit(targetId);
+  }
+
+  const start = textarea.selectionStart ?? textarea.value.length;
+  const end = textarea.selectionEnd ?? textarea.value.length;
+  const before = textarea.value.slice(0, start);
+  const after = textarea.value.slice(end);
+  const nextNum = getNextListNumber(before);
+
+  const needsNewline = before.length > 0 && !before.endsWith('\n');
+  const insertion = `${needsNewline ? '\n' : ''}${nextNum}. `;
+
+  textarea.value = before + insertion + after;
+  const newPos = before.length + insertion.length;
+  textarea.focus();
+  textarea.setSelectionRange(newPos, newPos);
+}
+
+function handleNumberedListEnter(e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  const textarea = e.target;
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  if (start !== end) return;
+
+  const before = textarea.value.slice(0, start);
+  const after = textarea.value.slice(end);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const currentLine = before.slice(lineStart);
+  const match = /^(\s*)(\d+)\.\s*(.*)$/.exec(currentLine);
+  if (!match) return;
+
+  e.preventDefault();
+  const indent = match[1];
+  const num = parseInt(match[2], 10);
+  const content = match[3];
+
+  if (content.trim() === '') {
+    // Empty numbered item: clear the prefix and exit list cleanly
+    const updatedBefore = before.slice(0, lineStart);
+    textarea.value = updatedBefore + after;
+    textarea.setSelectionRange(updatedBefore.length, updatedBefore.length);
+  } else {
+    // Continue to next number automatically
+    const nextPrefix = `\n${indent}${num + 1}. `;
+    textarea.value = before + nextPrefix + after;
+    const newPos = before.length + nextPrefix.length;
+    textarea.setSelectionRange(newPos, newPos);
+  }
+}
+
+function appendSpokenChunk(baseText, rawChunk) {
+  let text = String(baseText || '');
+  const chunk = String(rawChunk || '').trim();
+  if (!chunk) return text;
+
+  // Tokenize spoken list commands: "next item", "next number", "new line"
+  const cmdRegex = /\b(next\s+item|next\s+number|new\s+line)\b[.,:;!?]*/gi;
+  let lastIndex = 0;
+  let match;
+
+  function appendPlain(segment) {
+    const clean = segment.trim();
+    if (!clean) return;
+    const needsSpace = text.length > 0 && !/[\s\n]$/.test(text);
+    text += (needsSpace ? ' ' : '') + clean;
+  }
+
+  while ((match = cmdRegex.exec(chunk)) !== null) {
+    appendPlain(chunk.slice(lastIndex, match.index));
+    const cmd = match[1].toLowerCase().replace(/\s+/g, ' ');
+    if (cmd === 'new line') {
+      text = text.replace(/[ \t]+$/, '');
+      text += '\n';
+    } else {
+      // "next item" or "next number"
+      text = text.replace(/[ \t]+$/, '');
+      const nextNum = getNextListNumber(text);
+      const needsNl = text.length > 0 && !text.endsWith('\n');
+      text += `${needsNl ? '\n' : ''}${nextNum}. `;
+    }
+    lastIndex = cmdRegex.lastIndex;
+  }
+
+  appendPlain(chunk.slice(lastIndex));
+  return text;
+}
+
+function pauseDictationForEdit(targetId) {
+  if (!activeRecognition || activeMicTargetId !== targetId) return;
+  const rec = activeRecognition;
+  activeRecognition = null;
+  activeMicTargetId = null;
+
+  try {
+    rec.onresult = null;
+    rec.onerror = null;
+    rec.onend = null;
+    rec.stop();
+  } catch (_) {}
+
+  const btn = document.querySelector(`[data-mic-target="${targetId}"]`);
+  if (btn) {
+    btn.classList.remove('listening');
+    const lbl = btn.querySelector('.mic-label');
+    if (lbl) lbl.textContent = 'Dictate';
+  }
+  const statusEl = document.getElementById(`mic-status-${targetId}`);
+  if (statusEl) {
+    statusEl.textContent = 'Paused for editing — tap Dictate to resume.';
+    statusEl.classList.remove('hidden');
+  }
+}
 
 function toggleDictation(targetId, btnEl) {
   if (activeRecognition && activeMicTargetId === targetId) {
@@ -737,33 +871,46 @@ function toggleDictation(targetId, btnEl) {
   recognition.continuous = true;
   recognition.interimResults = true;
 
-  const baseText = textarea.value;
-  let finalTranscript = '';
+  // Incremental commit state: locks in each finalized phrase immediately
+  let committedText = textarea.value;
+  let lastCommittedIndex = 0;
 
   activeRecognition = recognition;
   activeMicTargetId = targetId;
   btnEl.classList.add('listening');
   btnEl.querySelector('.mic-label').textContent = 'Stop';
   if (statusEl) {
-    statusEl.textContent = 'Listening... speak your prayer request, then tap Stop.';
+    statusEl.textContent = 'Listening... say "new line" or "next item" for lists. Typing pauses dictation automatically.';
     statusEl.classList.remove('hidden');
   }
 
   recognition.onresult = (event) => {
+    if (activeRecognition !== recognition) return;
+
     let interim = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    const startIdx = Math.max(event.resultIndex, lastCommittedIndex);
+    for (let i = startIdx; i < event.results.length; i++) {
       const piece = event.results[i][0].transcript;
       if (event.results[i].isFinal) {
-        finalTranscript += piece;
+        committedText = appendSpokenChunk(committedText, piece);
+        lastCommittedIndex = i + 1;
       } else {
         interim += piece;
       }
     }
-    const spacer = baseText && !baseText.endsWith(' ') && !baseText.endsWith('\n') ? ' ' : '';
-    textarea.value = baseText + spacer + (finalTranscript + interim).trimStart();
+
+    const displayVal = interim.trim()
+      ? appendSpokenChunk(committedText, interim)
+      : committedText;
+
+    isApplyingSpeech = true;
+    textarea.value = displayVal;
+    textarea.scrollTop = textarea.scrollHeight;
+    isApplyingSpeech = false;
   };
 
   recognition.onerror = (event) => {
+    if (activeRecognition !== recognition) return;
     if (statusEl) {
       statusEl.textContent =
         event.error === 'not-allowed'
@@ -775,6 +922,7 @@ function toggleDictation(targetId, btnEl) {
   };
 
   recognition.onend = () => {
+    if (activeRecognition !== recognition) return;
     stopDictation(false);
   };
 
@@ -787,25 +935,29 @@ function toggleDictation(targetId, btnEl) {
 
 function stopDictation(hideStatus = true) {
   if (activeRecognition) {
+    const rec = activeRecognition;
+    activeRecognition = null;
     try {
-      activeRecognition.onend = null;
-      activeRecognition.stop();
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.stop();
     } catch (_) {}
   }
   if (activeMicTargetId) {
-    const btn = document.querySelector(`[data-mic-target="${activeMicTargetId}"]`);
+    const targetId = activeMicTargetId;
+    activeMicTargetId = null;
+    const btn = document.querySelector(`[data-mic-target="${targetId}"]`);
     if (btn) {
       btn.classList.remove('listening');
       const lbl = btn.querySelector('.mic-label');
       if (lbl) lbl.textContent = 'Dictate';
     }
     if (hideStatus) {
-      const statusEl = document.getElementById(`mic-status-${activeMicTargetId}`);
+      const statusEl = document.getElementById(`mic-status-${targetId}`);
       if (statusEl) statusEl.classList.add('hidden');
     }
   }
-  activeRecognition = null;
-  activeMicTargetId = null;
 }
 
 // ==========================================================================
@@ -1419,7 +1571,7 @@ function buildImportDataset(sheets) {
   };
 }
 
-function downloadFile(filename, content, mimeType) {
+function triggerBrowserDownload(filename, content, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1429,6 +1581,82 @@ function downloadFile(filename, content, mimeType) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Synchronous, zero-await Share Sheet (iPad & Android) + Native "Save As" (Windows 11) + Fallback
+function exportFileSmart(filename, content, mimeType, allowTxtFallback = false) {
+  const baseMime = mimeType.split(';')[0];
+  const isTouchMobile =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  // 1. iPad & Android: Synchronous Web Share API (no await before navigator.share!)
+  if (
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' &&
+    (isTouchMobile || typeof window.showSaveFilePicker !== 'function')
+  ) {
+    let shareFile = new File([content], filename, { type: baseMime });
+    let canShareFile = false;
+    try {
+      canShareFile = navigator.canShare({ files: [shareFile] });
+    } catch (_) {}
+
+    // Android Chrome often blocks application/json in canShare; retry as .json.txt (text/plain)
+    if (!canShareFile && allowTxtFallback) {
+      const txtName = filename.endsWith('.txt') ? filename : `${filename}.txt`;
+      const txtFile = new File([content], txtName, { type: 'text/plain' });
+      try {
+        if (navigator.canShare({ files: [txtFile] })) {
+          shareFile = txtFile;
+          canShareFile = true;
+        }
+      } catch (_) {}
+    }
+
+    if (canShareFile) {
+      navigator
+        .share({ files: [shareFile], title: shareFile.name })
+        .then(() => showToast(`Shared ${shareFile.name}`))
+        .catch((err) => {
+          if (err && err.name === 'AbortError') return; // User cancelled cleanly
+          triggerBrowserDownload(filename, content, mimeType);
+          showToast('Saved to Downloads');
+        });
+      return;
+    }
+  }
+
+  // 2. Desktop (Windows 11 Chrome/Edge): Native "Save As" folder picker
+  if (typeof window.showSaveFilePicker === 'function') {
+    const ext = filename.includes('.') ? '.' + filename.split('.').pop().toLowerCase() : '.txt';
+    window
+      .showSaveFilePicker({
+        suggestedName: filename,
+        types: [
+          {
+            description: `${ext.toUpperCase().slice(1)} File`,
+            accept: { [baseMime]: [ext] }
+          }
+        ]
+      })
+      .then(async (handle) => {
+        const writable = await handle.createWritable();
+        await writable.write(new Blob([content], { type: mimeType }));
+        await writable.close();
+        showToast(`Saved ${handle.name || filename}`);
+      })
+      .catch((err) => {
+        if (err && err.name === 'AbortError') return; // User cancelled cleanly
+        triggerBrowserDownload(filename, content, mimeType);
+        showToast('Saved to Downloads');
+      });
+    return;
+  }
+
+  // 3. Fallback: Standard browser download
+  triggerBrowserDownload(filename, content, mimeType);
+  showToast('Saved to Downloads');
 }
 
 function csvCell(val) {
@@ -1472,8 +1700,7 @@ function exportCsv() {
     );
   });
 
-  downloadFile(`The-Intercessor-Prayers-${todayStr()}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8');
-  showToast('CSV exported');
+  exportFileSmart(`The-Intercessor-Prayers-${todayStr()}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8', false);
 }
 
 function downloadSampleTemplate() {
@@ -1513,8 +1740,7 @@ function downloadSampleTemplate() {
     ]
   ];
   const csv = [headers, ...sampleRows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-  downloadFile('The-Intercessor-Template.csv', csv, 'text/csv;charset=utf-8');
-  showToast('Sample template downloaded');
+  exportFileSmart('The-Intercessor-Template.csv', csv, 'text/csv;charset=utf-8', false);
 }
 
 // ==========================================================================
@@ -1643,9 +1869,24 @@ function initEventListeners() {
     document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
   });
 
-  // Voice Dictation buttons
+  // Voice Dictation buttons & auto-pause on manual keyboard edit
   document.querySelectorAll('[data-mic-target]').forEach((btn) => {
-    btn.addEventListener('click', () => toggleDictation(btn.dataset.micTarget, btn));
+    const targetId = btn.dataset.micTarget;
+    btn.addEventListener('click', () => toggleDictation(targetId, btn));
+    const textarea = document.getElementById(targetId);
+    if (textarea) {
+      textarea.addEventListener('input', () => {
+        if (!isApplyingSpeech && activeRecognition && activeMicTargetId === targetId) {
+          pauseDictationForEdit(targetId);
+        }
+      });
+      textarea.addEventListener('keydown', handleNumberedListEnter);
+    }
+  });
+
+  // One-tap Numbered List helper buttons
+  document.querySelectorAll('[data-list-target]').forEach((btn) => {
+    btn.addEventListener('click', () => insertNumberedListItem(btn.dataset.listTarget));
   });
 
   // Form: Group
@@ -1920,12 +2161,12 @@ function initEventListeners() {
 
   // JSON Backup & Restore + CSV Export
   document.getElementById('btn-export-json').addEventListener('click', () => {
-    downloadFile(
+    exportFileSmart(
       `The-Intercessor-Backup-${todayStr()}.json`,
       JSON.stringify(state, null, 2),
-      'application/json;charset=utf-8'
+      'application/json;charset=utf-8',
+      true
     );
-    showToast('JSON backup exported');
   });
 
   document.getElementById('input-restore-json').addEventListener('change', async (e) => {
