@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v2) - Offline-First Prayer Journal PWA
+   The Intercessor (v3) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -37,6 +37,9 @@ const expandedAnswered = new Set();
 let savedScrollY = 0;
 let pendingImportData = null;
 let swRegistration = null;
+let answeredArchiveOpen = false;
+let currentPrayNowPrayerId = null;
+let prayNowShowAnsweredLines = false;
 
 // Voice Dictation State
 let activeRecognition = null;
@@ -186,6 +189,92 @@ function getPrayerById(id) {
 }
 
 // ==========================================================================
+// Numbered List Parsing & Partial-Answer Formatting (v3)
+// ==========================================================================
+
+const ANSWERED_LINE_PREFIX_RE = /^(\s*)(\d+\.\s*)(?:✓\s*|\[✓\]\s*|\[Answered\]\s*)(.*)$/i;
+const NUMBERED_LINE_RE = /^(\s*)(\d+)\.\s*(.*)$/;
+
+function parseNumberedLines(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const items = [];
+  lines.forEach((raw, idx) => {
+    const ansMatch = ANSWERED_LINE_PREFIX_RE.exec(raw);
+    if (ansMatch) {
+      items.push({
+        lineIndex: idx,
+        indent: ansMatch[1],
+        num: parseInt(ansMatch[2], 10),
+        isAnswered: true,
+        body: ansMatch[3].trim(),
+        raw
+      });
+      return;
+    }
+    const numMatch = NUMBERED_LINE_RE.exec(raw);
+    if (numMatch && numMatch[3].trim() !== '') {
+      items.push({
+        lineIndex: idx,
+        indent: numMatch[1],
+        num: parseInt(numMatch[2], 10),
+        isAnswered: false,
+        body: numMatch[3].trim(),
+        raw
+      });
+    }
+  });
+  return items;
+}
+
+function markNumberedLineAnswered(text, lineIndex) {
+  const lines = String(text || '').split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) return text;
+  const raw = lines[lineIndex];
+  if (ANSWERED_LINE_PREFIX_RE.test(raw)) return text;
+  const numMatch = NUMBERED_LINE_RE.exec(raw);
+  if (!numMatch) return text;
+  lines[lineIndex] = `${numMatch[1]}${numMatch[2]}. ✓ ${numMatch[3].trim()}`;
+  return lines.join('\n');
+}
+
+function formatPrayerTextHtml(text, hideAnsweredLines) {
+  const rawText = String(text || '');
+  if (!rawText.trim()) return { html: '', answeredCount: 0, openCount: 0 };
+
+  const lines = rawText.split(/\r?\n/);
+  let answeredCount = 0;
+  let openCount = 0;
+
+  // Count answered vs open non-empty lines first
+  lines.forEach((line) => {
+    if (ANSWERED_LINE_PREFIX_RE.test(line)) answeredCount++;
+    else if (line.trim() !== '') openCount++;
+  });
+
+  // Never hide everything if there are no open lines left
+  const shouldHide = Boolean(hideAnsweredLines && openCount > 0);
+  const rendered = [];
+
+  lines.forEach((line) => {
+    const ansMatch = ANSWERED_LINE_PREFIX_RE.exec(line);
+    if (ansMatch) {
+      if (shouldHide) return;
+      const numLabel = ansMatch[1] + ansMatch[2];
+      const body = ansMatch[3];
+      rendered.push(
+        `<span class="prayer-line answered-list-line"><span class="answered-check-mark" aria-hidden="true">&#10003;</span>${escapeHtml(numLabel)}${escapeHtml(body)}</span>`
+      );
+    } else if (line.trim() === '') {
+      rendered.push(`<span class="prayer-line">&nbsp;</span>`);
+    } else {
+      rendered.push(`<span class="prayer-line">${escapeHtml(line)}</span>`);
+    }
+  });
+
+  return { html: rendered.join(''), answeredCount, openCount };
+}
+
+// ==========================================================================
 // Navigation & Rendering
 // ==========================================================================
 
@@ -259,12 +348,96 @@ function renderGroupsView() {
   if (!activeGroupId) {
     listView.classList.remove('hidden');
     detailView.classList.add('hidden');
+    renderAnsweredArchive();
     renderGroupsGrid();
   } else {
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
     renderGroupDetail(getGroupById(activeGroupId));
   }
+}
+
+function renderAnsweredArchive() {
+  const allAnswers = [];
+  state.prayers.forEach((prayer) => {
+    const group = getGroupById(prayer.groupId);
+    const groupTitle = group ? group.title : 'General';
+    prayer.answeredPrayers.forEach((ans) => {
+      allAnswers.push({
+        id: ans.id,
+        title: ans.title,
+        dateAnswered: ans.dateAnswered,
+        explanation: ans.explanation,
+        prayerId: prayer.id,
+        groupId: prayer.groupId,
+        groupTitle
+      });
+    });
+  });
+
+  allAnswers.sort((a, b) => (a.dateAnswered > b.dateAnswered ? -1 : a.dateAnswered < b.dateAnswered ? 1 : 0));
+
+  document.getElementById('badge-answered-archive').textContent = String(allAnswers.length);
+
+  const toggleBtn = document.getElementById('btn-toggle-answered-archive');
+  const bodyEl = document.getElementById('answered-archive-body');
+  const gridEl = document.getElementById('answered-archive-grid');
+
+  toggleBtn.setAttribute('aria-expanded', String(answeredArchiveOpen));
+  bodyEl.classList.toggle('hidden', !answeredArchiveOpen);
+
+  if (!answeredArchiveOpen) return;
+
+  if (allAnswers.length === 0) {
+    gridEl.innerHTML = `<p class="small-muted" style="grid-column: 1 / -1;">No answered prayers logged yet. When you log an answered prayer inside any group, it will appear here as its own dated tile.</p>`;
+    return;
+  }
+
+  gridEl.innerHTML = '';
+  allAnswers.forEach((item) => {
+    const tile = document.createElement('div');
+    tile.className = 'answered-tile-card';
+    tile.innerHTML = `
+      <div class="answered-tile-top">
+        <h4 class="answered-tile-title">${escapeHtml(item.title)}</h4>
+        <div class="answered-tile-meta">
+          <span>Answered: ${escapeHtml(formatDisplayDate(item.dateAnswered))}</span>
+          <span class="group-chip">${escapeHtml(item.groupTitle)}</span>
+        </div>
+        ${item.explanation ? `<p class="answered-tile-explanation">${escapeHtml(item.explanation)}</p>` : ''}
+      </div>
+      <div class="answered-tile-footer">
+        <button type="button" class="btn btn-ghost btn-sm" data-jump-prayer="${escapeHtml(item.prayerId)}">View Original Prayer &rarr;</button>
+      </div>
+    `;
+    tile.querySelector('[data-jump-prayer]').addEventListener('click', () => {
+      jumpToOriginalPrayer(item.prayerId);
+    });
+    gridEl.appendChild(tile);
+  });
+}
+
+function jumpToOriginalPrayer(prayerId) {
+  const prayer = getPrayerById(prayerId);
+  if (!prayer) {
+    showToast('Original prayer could not be found.');
+    return;
+  }
+  activeTab = 'groups';
+  activeGroupId = prayer.groupId;
+  groupFilter = prayer.isAnswered ? 'answered' : 'active';
+  expandedAnswered.add(prayer.id);
+  setActiveTab('groups');
+
+  setTimeout(() => {
+    const card = document.querySelector(`.prayer-card[data-prayer-id="${CSS.escape(prayer.id)}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('highlight-jump');
+      void card.offsetWidth;
+      card.classList.add('highlight-jump');
+    }
+  }, 60);
 }
 
 function renderGroupsGrid() {
@@ -381,8 +554,10 @@ function createPrayerCardElement(prayer, showGroupChip) {
 
   const card = document.createElement('article');
   card.className = 'prayer-card';
+  card.dataset.prayerId = prayer.id;
   if (prayer.isAnswered) card.classList.add('is-answered');
   else if (prayer.isPriority) card.classList.add('is-priority');
+  const formattedPrayer = formatPrayerTextHtml(prayer.text, false);
 
   card.innerHTML = `
     <div class="prayer-card-header">
@@ -406,7 +581,7 @@ function createPrayerCardElement(prayer, showGroupChip) {
 
     <div class="prayer-request-box">
       <div class="prayer-request-box-label">Prayer Request</div>
-      <p class="prayer-request-text ${prayer.text.trim() ? '' : 'empty'}">${prayer.text.trim() ? escapeHtml(prayer.text) : 'No prayer details entered yet. Tap Edit to write or dictate.'}</p>
+      <div class="prayer-request-text ${prayer.text.trim() ? '' : 'empty'}">${prayer.text.trim() ? formattedPrayer.html : 'No prayer details entered yet. Tap Edit to write or dictate.'}</div>
     </div>
 
     <div class="prayer-actions">
@@ -551,8 +726,36 @@ function createPrayerCardElement(prayer, showGroupChip) {
 // Pray Now Full-Screen Mode
 // ==========================================================================
 
+function renderPrayNowText(prayer) {
+  const textEl = document.getElementById('pray-now-text');
+  const toggleWrap = document.getElementById('pray-now-answered-toggle-wrap');
+  const toggleBtn = document.getElementById('btn-pray-now-toggle-answered');
+
+  if (!prayer.text.trim()) {
+    textEl.textContent = '(No prayer text entered yet)';
+    toggleWrap.classList.add('hidden');
+    return;
+  }
+
+  const formatted = formatPrayerTextHtml(prayer.text, !prayNowShowAnsweredLines);
+  textEl.innerHTML = formatted.html;
+
+  if (formatted.answeredCount > 0 && formatted.openCount > 0) {
+    toggleWrap.classList.remove('hidden');
+    const plural = formatted.answeredCount === 1 ? 'item' : 'items';
+    toggleBtn.textContent = prayNowShowAnsweredLines
+      ? `Hide ${formatted.answeredCount} answered ${plural}`
+      : `Show ${formatted.answeredCount} answered ${plural}`;
+  } else {
+    toggleWrap.classList.add('hidden');
+  }
+}
+
 function openPrayNow(prayer) {
   savedScrollY = window.scrollY;
+  currentPrayNowPrayerId = prayer.id;
+  prayNowShowAnsweredLines = false;
+
   const overlay = document.getElementById('pray-now-overlay');
   const group = getGroupById(prayer.groupId);
   const showElapsed = state.settings.showElapsedCounter && !prayer.hideElapsed;
@@ -565,8 +768,7 @@ function openPrayNow(prayer) {
   if (showElapsed) metaParts.push(formatElapsedLabel(prayer));
   document.getElementById('pray-now-submeta').textContent = metaParts.join('  •  ');
 
-  const textEl = document.getElementById('pray-now-text');
-  textEl.textContent = prayer.text.trim() ? prayer.text : '(No prayer text entered yet)';
+  renderPrayNowText(prayer);
 
   const addWrap = document.getElementById('pray-now-additional-wrap');
   const addList = document.getElementById('pray-now-additional-list');
@@ -589,6 +791,7 @@ function openPrayNow(prayer) {
 }
 
 function closePrayNow() {
+  currentPrayNowPrayerId = null;
   document.getElementById('pray-now-overlay').classList.add('hidden');
   document.body.style.overflow = '';
   window.scrollTo({ top: savedScrollY, behavior: 'instant' });
@@ -699,6 +902,32 @@ function openAnsweredModal(prayer, ansItem) {
   document.getElementById('answered-date-input').value = isEdit ? ansItem.dateAnswered : todayStr();
   document.getElementById('answered-explanation-input').value = isEdit ? ansItem.explanation : '';
 
+  const pickerWrap = document.getElementById('answered-list-picker-wrap');
+  const pickerEl = document.getElementById('answered-list-picker');
+  const markLineWrap = document.getElementById('answered-mark-line-wrap');
+  const markLineCheck = document.getElementById('answered-mark-line-check');
+
+  const numberedItems = !isEdit ? parseNumberedLines(prayer.text) : [];
+  if (!isEdit && numberedItems.length > 0) {
+    pickerWrap.classList.remove('hidden');
+    pickerEl.innerHTML =
+      `<option value="whole">Whole Prayer (${escapeHtml(prayer.title)})</option>` +
+      numberedItems
+        .map((it) => {
+          const shortBody = it.body.length > 65 ? it.body.slice(0, 65) + '…' : it.body;
+          const tag = it.isAnswered ? ' (Already answered)' : '';
+          return `<option value="line:${it.lineIndex}">${it.num}. ${escapeHtml(shortBody)}${tag}</option>`;
+        })
+        .join('');
+    pickerEl.value = 'whole';
+    markLineWrap.classList.add('hidden');
+    markLineCheck.checked = true;
+  } else {
+    pickerWrap.classList.add('hidden');
+    pickerEl.innerHTML = '';
+    markLineWrap.classList.add('hidden');
+  }
+
   const notice = document.getElementById('answered-subprayers-notice');
   notice.classList.toggle('hidden', isEdit || prayer.additionalRequests.length === 0);
 
@@ -784,19 +1013,34 @@ function handleNumberedListEnter(e) {
   }
 }
 
+function shouldCapitalizeNext(text) {
+  if (!text || text.trim().length === 0) return true;
+  if (text.endsWith('\n')) return true;
+  if (/(?:^|\n)\s*\d+\.\s*$/.test(text)) return true;
+  if (/[.!?]\s*$/.test(text)) return true;
+  return false;
+}
+
+function capitalizeFirstLetter(str) {
+  return str.replace(/^([^a-zA-Z]*)([a-z])/, (_, prefix, ch) => prefix + ch.toUpperCase());
+}
+
 function appendSpokenChunk(baseText, rawChunk) {
   let text = String(baseText || '');
   const chunk = String(rawChunk || '').trim();
   if (!chunk) return text;
 
-  // Tokenize spoken list commands: "next item", "next number", "new line"
-  const cmdRegex = /\b(next\s+item|next\s+number|new\s+line)\b[.,:;!?]*/gi;
+  // Tokenize spoken list commands: "next item", "new item", "next number", "new line"
+  const cmdRegex = /\b(next\s+item|new\s+item|next\s+number|new\s+line)\b[.,:;!?]*/gi;
   let lastIndex = 0;
   let match;
 
   function appendPlain(segment) {
-    const clean = segment.trim();
+    let clean = segment.trim();
     if (!clean) return;
+    if (shouldCapitalizeNext(text)) {
+      clean = capitalizeFirstLetter(clean);
+    }
     const needsSpace = text.length > 0 && !/[\s\n]$/.test(text);
     text += (needsSpace ? ' ' : '') + clean;
   }
@@ -880,7 +1124,7 @@ function toggleDictation(targetId, btnEl) {
   btnEl.classList.add('listening');
   btnEl.querySelector('.mic-label').textContent = 'Stop';
   if (statusEl) {
-    statusEl.textContent = 'Listening... say "new line" or "next item" for lists. Typing pauses dictation automatically.';
+    statusEl.textContent = 'Listening... say "new line" or "new item" for lists. Typing pauses dictation automatically.';
     statusEl.classList.remove('hidden');
   }
 
@@ -2028,6 +2272,45 @@ function initEventListeners() {
     showToast('Promoted to standalone prayer');
   });
 
+  // Collapsible Answered Prayers Archive Tile
+  document.getElementById('btn-toggle-answered-archive').addEventListener('click', () => {
+    answeredArchiveOpen = !answeredArchiveOpen;
+    renderAnsweredArchive();
+  });
+
+  // Pray Now toggle for showing/hiding answered numbered lines
+  document.getElementById('btn-pray-now-toggle-answered').addEventListener('click', () => {
+    prayNowShowAnsweredLines = !prayNowShowAnsweredLines;
+    const p = getPrayerById(currentPrayNowPrayerId);
+    if (p) renderPrayNowText(p);
+  });
+
+  // Partial List Item Picker in Log Answered Prayer modal
+  document.getElementById('answered-list-picker').addEventListener('change', (e) => {
+    const val = e.target.value;
+    const prayer = getPrayerById(document.getElementById('answered-prayer-id').value);
+    if (!prayer) return;
+    const titleInput = document.getElementById('answered-title-input');
+    const markParentCheck = document.getElementById('answered-mark-parent-check');
+    const markLineWrap = document.getElementById('answered-mark-line-wrap');
+    const markLineCheck = document.getElementById('answered-mark-line-check');
+
+    if (val === 'whole') {
+      titleInput.value = prayer.title;
+      markParentCheck.checked = true;
+      markLineWrap.classList.add('hidden');
+    } else if (val.startsWith('line:')) {
+      const lineIdx = parseInt(val.slice(5), 10);
+      const item = parseNumberedLines(prayer.text).find((it) => it.lineIndex === lineIdx);
+      if (item) {
+        titleInput.value = item.body.slice(0, 120);
+        markParentCheck.checked = false;
+        markLineWrap.classList.remove('hidden');
+        markLineCheck.checked = !item.isAnswered;
+      }
+    }
+  });
+
   // Form: Answered Prayer
   document.getElementById('form-answered').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2052,6 +2335,15 @@ function initEventListeners() {
     } else {
       prayer.answeredPrayers.unshift({ id: uid(), title, dateAnswered, explanation });
       expandedAnswered.add(prayer.id);
+
+      const pickerWrap = document.getElementById('answered-list-picker-wrap');
+      const pickerVal = document.getElementById('answered-list-picker').value;
+      const markLineCheck = document.getElementById('answered-mark-line-check').checked;
+      if (!pickerWrap.classList.contains('hidden') && pickerVal && pickerVal.startsWith('line:') && markLineCheck) {
+        const lineIdx = parseInt(pickerVal.slice(5), 10);
+        prayer.text = markNumberedLineAnswered(prayer.text, lineIdx);
+      }
+
       if (markParent) {
         prayer.isAnswered = true;
         prayer.answeredDate = dateAnswered;

@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v2</span>
+          <span class="version-pill">v3</span>
         </div>
       </div>
       <div class="header-actions">
@@ -85,6 +85,21 @@
             </div>
             <button id="btn-new-group" class="btn btn-primary">+ New Group</button>
           </div>
+          <!-- Collapsible Answered Prayers Tile -->
+          <div id="answered-archive-tile" class="answered-archive-tile">
+            <button type="button" id="btn-toggle-answered-archive" class="answered-archive-header" aria-expanded="false" aria-controls="answered-archive-body">
+              <div class="answered-archive-title-wrap">
+                <span class="answered-archive-icon" aria-hidden="true">&#10003;</span>
+                <span class="answered-archive-title">Answered Prayers</span>
+                <span id="badge-answered-archive" class="stat-pill answered">0</span>
+              </div>
+              <span id="answered-archive-chevron" class="answered-archive-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="answered-archive-body" class="answered-archive-body hidden">
+              <div id="answered-archive-grid" class="answered-archive-grid"></div>
+            </div>
+          </div>
+
           <div id="groups-grid" class="groups-grid"></div>
         </div>
 
@@ -126,6 +141,9 @@
 
     <div id="pray-now-body" class="pray-now-body">
       <div id="pray-now-text" class="pray-now-text"></div>
+      <div id="pray-now-answered-toggle-wrap" class="pray-now-answered-toggle hidden">
+        <button type="button" id="btn-pray-now-toggle-answered" class="btn btn-ghost btn-sm"></button>
+      </div>
       <div id="pray-now-additional-wrap" class="pray-now-additional hidden">
         <h3>Additional Requests</h3>
         <ul id="pray-now-additional-list"></ul>
@@ -297,6 +315,15 @@
           This prayer still has active Additional Requests underneath it. Logging this answer keeps those sub-prayers active and untouched—you can leave them here or tap <strong>Promote</strong> on any of them to make them standalone prayers.
         </div>
 
+        <div id="answered-list-picker-wrap" class="field-group hidden">
+          <label class="field-label" for="answered-list-picker">Which item was answered?</label>
+          <select id="answered-list-picker" class="text-input"></select>
+          <label id="answered-mark-line-wrap" class="checkbox-row hidden">
+            <input type="checkbox" id="answered-mark-line-check" checked />
+            <span>Mark this list item as answered (&#10003; checkmark on card &amp; hidden in Pray Now)</span>
+          </label>
+        </div>
+
         <label class="field-label" for="answered-title-input">Title of Answered Prayer</label>
         <input id="answered-title-input" class="text-input" type="text" required maxlength="120" />
 
@@ -410,7 +437,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 2
+              <strong>The Intercessor</strong> &mdash; Version 3
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>

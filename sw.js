@@ -1,4 +1,4 @@
-const CACHE_NAME = 'the-intercessor-v2';
+const CACHE_NAME = 'the-intercessor-v3';
 const CORE_ASSETS = [
   './',
   './index.html',

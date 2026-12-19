@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v2) - Stylesheet
+   The Intercessor (v3) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -1302,4 +1302,164 @@ body[data-theme="starry-night"] .filter-pill.active {
   .pray-now-body {
     padding: 10px 12px;
   }
+}
+
+/* ==========================================================================
+   v3 Additions: Answered Prayers Archive Tile, Partial List Answers & Highlight
+   ========================================================================== */
+
+.answered-archive-tile {
+  margin-bottom: 14px;
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--success);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.answered-archive-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.answered-archive-header:hover {
+  background: var(--success-soft);
+}
+
+.answered-archive-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.answered-archive-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.answered-archive-chevron {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+}
+
+.answered-archive-header[aria-expanded="true"] .answered-archive-chevron {
+  transform: rotate(180deg);
+}
+
+.answered-archive-body {
+  border-top: 1px solid var(--border);
+  padding: 14px 16px 16px 16px;
+}
+
+.answered-archive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.answered-tile-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: var(--radius-sm);
+}
+
+.answered-tile-top {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.answered-tile-title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.answered-tile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.answered-tile-explanation {
+  margin: 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+.answered-tile-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Partial Answered Numbered List Lines */
+.prayer-line {
+  display: block;
+}
+
+.prayer-line.answered-list-line {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  opacity: 0.8;
+}
+
+.answered-check-mark {
+  display: inline-block;
+  color: var(--success);
+  font-weight: 800;
+  margin-right: 4px;
+  text-decoration: none;
+}
+
+.pray-now-answered-toggle {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.prayer-card.highlight-jump {
+  animation: highlight-pulse 2s ease;
+}
+
+@keyframes highlight-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(31, 122, 76, 0.55); border-color: var(--success); }
+  40% { box-shadow: 0 0 0 8px rgba(31, 122, 76, 0.25); border-color: var(--success); }
+  100% { box-shadow: var(--shadow); }
 }
