@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v3) - Offline-First Prayer Journal PWA
+   The Intercessor (v4) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -24,7 +24,8 @@ const DEFAULT_STATE = {
     theme: 'morning-sunrise',
     motionEnabled: true,
     showElapsedCounter: true,
-    prayFontSize: 19
+    prayFontSize: 19,
+    neglectedDays: 14
   }
 };
 
@@ -38,8 +39,12 @@ let savedScrollY = 0;
 let pendingImportData = null;
 let swRegistration = null;
 let answeredArchiveOpen = false;
+let answeredArchiveGroupId = null;
+let groupReorderMode = false;
+let priorityReorderMode = false;
 let currentPrayNowPrayerId = null;
 let prayNowShowAnsweredLines = false;
+let needsMigrationSave = false;
 
 // Voice Dictation State
 let activeRecognition = null;
@@ -55,10 +60,15 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    const rawPrayers = Array.isArray(parsed.prayers) ? parsed.prayers : [];
+    // If upgrading from v3 (prayers lack lastPrayedDate), start neglected clock from today and persist once
+    if (rawPrayers.some((p) => !isValidDateStr(p.lastPrayedDate))) {
+      needsMigrationSave = true;
+    }
     return {
       version: APP_VERSION,
-      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
-      prayers: Array.isArray(parsed.prayers) ? parsed.prayers.map(normalizePrayer) : [],
+      groups: Array.isArray(parsed.groups) ? parsed.groups.map(normalizeGroup) : [],
+      prayers: rawPrayers.map((p, idx) => normalizePrayer(p, idx)),
       settings: {
         ...DEFAULT_STATE.settings,
         ...(parsed.settings || {})
@@ -70,12 +80,25 @@ function loadState() {
   }
 }
 
-function normalizePrayer(p) {
+function normalizeGroup(g) {
+  return {
+    id: g.id || uid(),
+    title: String(g.title || 'General'),
+    createdAt: isValidDateStr(g.createdAt) ? g.createdAt : todayStr(),
+    sortMode: ['custom', 'newest', 'alpha'].includes(g.sortMode) ? g.sortMode : 'newest'
+  };
+}
+
+function normalizePrayer(p, idx = 0) {
   return {
     id: p.id || uid(),
     groupId: p.groupId || '',
     title: String(p.title || 'Untitled Prayer'),
     dateCreated: isValidDateStr(p.dateCreated) ? p.dateCreated : todayStr(),
+    elapsedStartDate: isValidDateStr(p.elapsedStartDate) ? p.elapsedStartDate : '',
+    lastPrayedDate: isValidDateStr(p.lastPrayedDate) ? p.lastPrayedDate : todayStr(),
+    groupOrder: Number.isFinite(Number(p.groupOrder)) ? Number(p.groupOrder) : idx,
+    priorityOrder: Number.isFinite(Number(p.priorityOrder)) ? Number(p.priorityOrder) : idx,
     text: String(p.text || ''),
     isPriority: Boolean(p.isPriority),
     hideElapsed: Boolean(p.hideElapsed),
@@ -93,7 +116,9 @@ function normalizePrayer(p) {
           id: ans.id || uid(),
           title: String(ans.title || p.title || 'Answered Prayer'),
           dateAnswered: isValidDateStr(ans.dateAnswered) ? ans.dateAnswered : todayStr(),
-          explanation: String(ans.explanation || '')
+          explanation: String(ans.explanation || ''),
+          linkedLineIndex: Number.isInteger(ans.linkedLineIndex) ? ans.linkedLineIndex : null,
+          linkedLineBody: typeof ans.linkedLineBody === 'string' ? ans.linkedLineBody : ''
         }))
       : []
   };
@@ -148,17 +173,44 @@ function calcElapsedDays(startStr, endStr) {
 }
 
 function formatElapsedLabel(prayer) {
+  const startDate = isValidDateStr(prayer.elapsedStartDate) ? prayer.elapsedStartDate : prayer.dateCreated;
   if (prayer.isAnswered) {
     const endDate = prayer.answeredDate || (prayer.answeredPrayers[0] && prayer.answeredPrayers[0].dateAnswered) || todayStr();
-    const days = calcElapsedDays(prayer.dateCreated, endDate);
+    const days = calcElapsedDays(startDate, endDate);
     if (days === 0) return 'Answered same day';
     if (days === 1) return 'Answered in 1 day';
     return `Answered in ${days} days`;
   }
-  const days = calcElapsedDays(prayer.dateCreated);
+  const days = calcElapsedDays(startDate);
   if (days === 0) return 'Today (0 days)';
   if (days === 1) return '1 day elapsed';
   return `${days} days elapsed`;
+}
+
+function getNeglectedThreshold() {
+  const n = parseInt(state.settings.neglectedDays, 10);
+  if (!Number.isFinite(n) || n < 1) return 14;
+  return Math.min(365, n);
+}
+
+function getDaysSincePrayed(prayer) {
+  const refDate = isValidDateStr(prayer.lastPrayedDate) ? prayer.lastPrayedDate : todayStr();
+  return calcElapsedDays(refDate);
+}
+
+function isPrayerNeglected(prayer) {
+  if (prayer.isAnswered) return false;
+  return getDaysSincePrayed(prayer) >= getNeglectedThreshold();
+}
+
+function getNextTopOrder(list, field) {
+  if (!list.length) return 0;
+  let minVal = Infinity;
+  list.forEach((item) => {
+    const v = Number(item[field]);
+    if (Number.isFinite(v) && v < minVal) minVal = v;
+  });
+  return Number.isFinite(minVal) ? minVal - 1 : 0;
 }
 
 function escapeHtml(str) {
@@ -237,6 +289,47 @@ function markNumberedLineAnswered(text, lineIndex) {
   return lines.join('\n');
 }
 
+function unmarkNumberedLineAnswered(text, ansRecord) {
+  const lines = String(text || '').split(/\r?\n/);
+  if (!ansRecord) return text;
+
+  const stripLine = (idx) => {
+    const m = ANSWERED_LINE_PREFIX_RE.exec(lines[idx]);
+    if (!m) return false;
+    lines[idx] = `${m[1]}${m[2]}${m[3]}`;
+    return true;
+  };
+
+  // 1. Exact index match (v4 partial answers)
+  if (Number.isInteger(ansRecord.linkedLineIndex) && ansRecord.linkedLineIndex >= 0 && ansRecord.linkedLineIndex < lines.length) {
+    if (stripLine(ansRecord.linkedLineIndex)) {
+      return lines.join('\n');
+    }
+  }
+
+  // 2. Fallback match by stored body or answered title (handles edits & existing v3 partial answers)
+  const targets = [ansRecord.linkedLineBody, ansRecord.title]
+    .map((s) => String(s || '').trim().toLowerCase())
+    .filter(Boolean);
+
+  if (targets.length > 0) {
+    for (let i = 0; i < lines.length; i++) {
+      const m = ANSWERED_LINE_PREFIX_RE.exec(lines[i]);
+      if (!m) continue;
+      const bodyLower = m[3].trim().toLowerCase();
+      const matched = targets.some(
+        (t) => bodyLower === t || bodyLower.startsWith(t) || t.startsWith(bodyLower)
+      );
+      if (matched) {
+        lines[i] = `${m[1]}${m[2]}${m[3]}`;
+        return lines.join('\n');
+      }
+    }
+  }
+
+  return text;
+}
+
 function formatPrayerTextHtml(text, hideAnsweredLines) {
   const rawText = String(text || '');
   if (!rawText.trim()) return { html: '', answeredCount: 0, openCount: 0 };
@@ -275,21 +368,28 @@ function formatPrayerTextHtml(text, hideAnsweredLines) {
 }
 
 // ==========================================================================
-// Navigation & Rendering
+// Navigation, Sorting, Reorder Mode & Rendering (v4)
 // ==========================================================================
 
 function setActiveTab(tab) {
   activeTab = tab;
+  if (tab !== 'priority') priorityReorderMode = false;
+  if (tab !== 'groups') groupReorderMode = false;
+
   const tabPriority = document.getElementById('tab-priority');
   const tabGroups = document.getElementById('tab-groups');
+  const tabNeglected = document.getElementById('tab-neglected');
   const viewPriority = document.getElementById('view-priority');
   const viewGroups = document.getElementById('view-groups');
+  const viewNeglected = document.getElementById('view-neglected');
 
-  const isPriority = tab === 'priority';
-  tabPriority.setAttribute('aria-selected', String(isPriority));
-  tabGroups.setAttribute('aria-selected', String(!isPriority));
-  viewPriority.classList.toggle('hidden', !isPriority);
-  viewGroups.classList.toggle('hidden', isPriority);
+  tabPriority.setAttribute('aria-selected', String(tab === 'priority'));
+  tabGroups.setAttribute('aria-selected', String(tab === 'groups'));
+  tabNeglected.setAttribute('aria-selected', String(tab === 'neglected'));
+
+  viewPriority.classList.toggle('hidden', tab !== 'priority');
+  viewGroups.classList.toggle('hidden', tab !== 'groups');
+  viewNeglected.classList.toggle('hidden', tab !== 'neglected');
 
   render();
 }
@@ -298,6 +398,8 @@ function render() {
   updateTabBadges();
   if (activeTab === 'priority') {
     renderPriorityView();
+  } else if (activeTab === 'neglected') {
+    renderNeglectedView();
   } else {
     renderGroupsView();
   }
@@ -305,18 +407,189 @@ function render() {
 
 function updateTabBadges() {
   const priorityCount = state.prayers.filter((p) => p.isPriority && !p.isAnswered).length;
+  const neglectedCount = state.prayers.filter((p) => isPrayerNeglected(p)).length;
   document.getElementById('badge-priority').textContent = String(priorityCount);
   document.getElementById('badge-groups').textContent = String(state.groups.length);
+  document.getElementById('badge-neglected').textContent = String(neglectedCount);
+}
+
+function sortPriorityPrayers(items) {
+  return [...items].sort((a, b) => {
+    const oa = Number.isFinite(Number(a.priorityOrder)) ? Number(a.priorityOrder) : 0;
+    const ob = Number.isFinite(Number(b.priorityOrder)) ? Number(b.priorityOrder) : 0;
+    if (oa !== ob) return oa - ob;
+    return a.dateCreated > b.dateCreated ? -1 : a.dateCreated < b.dateCreated ? 1 : 0;
+  });
+}
+
+function sortGroupPrayers(items, sortMode) {
+  const list = [...items];
+  if (sortMode === 'custom') {
+    return list.sort((a, b) => {
+      const oa = Number.isFinite(Number(a.groupOrder)) ? Number(a.groupOrder) : 0;
+      const ob = Number.isFinite(Number(b.groupOrder)) ? Number(b.groupOrder) : 0;
+      if (oa !== ob) return oa - ob;
+      return a.dateCreated > b.dateCreated ? -1 : a.dateCreated < b.dateCreated ? 1 : 0;
+    });
+  }
+  if (sortMode === 'alpha') {
+    return list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+  }
+  // Default: 'newest' (active first, priority first, newest dateCreated)
+  return list.sort((a, b) => {
+    if (a.isAnswered !== b.isAnswered) return a.isAnswered ? 1 : -1;
+    if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
+    return a.dateCreated > b.dateCreated ? -1 : a.dateCreated < b.dateCreated ? 1 : 0;
+  });
+}
+
+function applyNewOrder(orderedIds, mode, groupId = null) {
+  if (mode === 'priority') {
+    orderedIds.forEach((id, idx) => {
+      const p = getPrayerById(id);
+      if (p) p.priorityOrder = idx;
+    });
+  } else {
+    const group = getGroupById(groupId);
+    if (group) group.sortMode = 'custom';
+    // Keep any hidden (filtered-out) prayers in this group after the visible ordered items
+    const visibleSet = new Set(orderedIds);
+    const others = state.prayers
+      .filter((p) => p.groupId === groupId && !visibleSet.has(p.id))
+      .sort((a, b) => (a.groupOrder || 0) - (b.groupOrder || 0))
+      .map((p) => p.id);
+    const fullIds = [...orderedIds, ...others];
+    fullIds.forEach((id, idx) => {
+      const p = getPrayerById(id);
+      if (p) p.groupOrder = idx;
+    });
+  }
+  saveState();
+  render();
+}
+
+function renderReorderList(container, items, mode, groupId = null) {
+  container.innerHTML = '';
+
+  const banner = document.createElement('div');
+  banner.className = 'reorder-banner';
+  banner.innerHTML = `
+    <span>Tap <strong>&#10514; Top</strong>, <strong>&uarr;</strong> / <strong>&darr;</strong>, or drag <strong>&#8942;&#8942;</strong> to arrange your prayers.</span>
+    <button type="button" class="btn btn-primary btn-sm" data-done-reorder="true">Done Reordering</button>
+  `;
+  banner.querySelector('[data-done-reorder]').addEventListener('click', () => {
+    if (mode === 'priority') priorityReorderMode = false;
+    else groupReorderMode = false;
+    render();
+  });
+  container.appendChild(banner);
+
+  let draggedId = null;
+  const ids = items.map((p) => p.id);
+
+  items.forEach((prayer, idx) => {
+    const group = getGroupById(prayer.groupId);
+    const row = document.createElement('div');
+    row.className = 'reorder-row';
+    row.draggable = true;
+    row.dataset.prayerId = prayer.id;
+
+    const subParts = [];
+    if (mode === 'priority' && group) subParts.push(group.title);
+    if (prayer.isPriority && !prayer.isAnswered) subParts.push('★ Priority');
+    if (prayer.isAnswered) subParts.push('Answered');
+    subParts.push(formatDisplayDate(prayer.dateCreated));
+
+    row.innerHTML = `
+      <div class="reorder-left">
+        <span class="drag-handle" title="Drag to reorder" aria-hidden="true">&#8942;&#8942;</span>
+        <span class="reorder-num">${idx + 1}.</span>
+        <div class="reorder-info">
+          <div class="reorder-title">${escapeHtml(prayer.title)}</div>
+          <div class="reorder-sub">${escapeHtml(subParts.join(' • '))}</div>
+        </div>
+      </div>
+      <div class="reorder-controls">
+        <button type="button" class="btn btn-secondary reorder-btn" data-move="top" title="Move to Top" aria-label="Move to Top" ${idx === 0 ? 'disabled' : ''}>&#10514;</button>
+        <button type="button" class="btn btn-secondary reorder-btn" data-move="up" title="Move Up" aria-label="Move Up" ${idx === 0 ? 'disabled' : ''}>&uarr;</button>
+        <button type="button" class="btn btn-secondary reorder-btn" data-move="down" title="Move Down" aria-label="Move Down" ${idx === items.length - 1 ? 'disabled' : ''}>&darr;</button>
+      </div>
+    `;
+
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-move]');
+      if (!btn || btn.disabled) return;
+      const move = btn.dataset.move;
+      const next = [...ids];
+      if (move === 'top' && idx > 0) {
+        const [moved] = next.splice(idx, 1);
+        next.unshift(moved);
+      } else if (move === 'up' && idx > 0) {
+        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+      } else if (move === 'down' && idx < next.length - 1) {
+        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+      } else {
+        return;
+      }
+      applyNewOrder(next, mode, groupId);
+    });
+
+    row.addEventListener('dragstart', (e) => {
+      draggedId = prayer.id;
+      row.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', prayer.id);
+      }
+    });
+
+    row.addEventListener('dragend', () => {
+      draggedId = null;
+      row.classList.remove('dragging');
+      container.querySelectorAll('.reorder-row.drag-over').forEach((el) => el.classList.remove('drag-over'));
+    });
+
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (!draggedId || draggedId === prayer.id) return;
+      row.classList.add('drag-over');
+    });
+
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('drag-over');
+    });
+
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('drag-over');
+      if (!draggedId || draggedId === prayer.id) return;
+      const fromIdx = ids.indexOf(draggedId);
+      const toIdx = ids.indexOf(prayer.id);
+      if (fromIdx === -1 || toIdx === -1) return;
+      const next = [...ids];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      applyNewOrder(next, mode, groupId);
+    });
+
+    container.appendChild(row);
+  });
 }
 
 function renderPriorityView() {
   const container = document.getElementById('priority-list');
   const addBtn = document.getElementById('btn-priority-add-prayer');
+  const reorderBtn = document.getElementById('btn-priority-reorder');
   addBtn.classList.toggle('hidden', state.groups.length === 0);
 
-  const items = state.prayers
-    .filter((p) => p.isPriority && !p.isAnswered)
-    .sort((a, b) => (a.dateCreated > b.dateCreated ? -1 : 1));
+  const items = sortPriorityPrayers(state.prayers.filter((p) => p.isPriority && !p.isAnswered));
+
+  if (items.length < 2) {
+    priorityReorderMode = false;
+  }
+  reorderBtn.classList.toggle('hidden', items.length < 2);
+  reorderBtn.classList.toggle('btn-reorder-active', priorityReorderMode);
+  reorderBtn.textContent = priorityReorderMode ? 'Done Reordering' : '↕ Reorder';
 
   if (items.length === 0) {
     container.innerHTML = `
@@ -331,9 +604,43 @@ function renderPriorityView() {
     return;
   }
 
+  if (priorityReorderMode) {
+    renderReorderList(container, items, 'priority', null);
+    return;
+  }
+
   container.innerHTML = '';
   items.forEach((prayer) => {
-    container.appendChild(createPrayerCardElement(prayer, true));
+    container.appendChild(createPrayerCardElement(prayer, true, false));
+  });
+}
+
+function renderNeglectedView() {
+  const container = document.getElementById('neglected-list');
+  const threshold = getNeglectedThreshold();
+  document.getElementById('neglected-subtitle').textContent =
+    `Active prayers not prayed for in ${threshold}+ day${threshold === 1 ? '' : 's'} (synced live with their home group)`;
+
+  const items = state.prayers
+    .filter((p) => isPrayerNeglected(p))
+    .sort((a, b) => getDaysSincePrayed(b) - getDaysSincePrayed(a));
+
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>No Neglected Prayers!</h3>
+        <p>Every active prayer has been prayed for within the last ${threshold} day${threshold === 1 ? '' : 's'}. You can adjust this clock anytime in Settings.</p>
+        <button class="btn btn-primary" id="btn-empty-neglected-groups">Open Prayer Groups</button>
+      </div>
+    `;
+    const btn = document.getElementById('btn-empty-neglected-groups');
+    if (btn) btn.addEventListener('click', () => setActiveTab('groups'));
+    return;
+  }
+
+  container.innerHTML = '';
+  items.forEach((prayer) => {
+    container.appendChild(createPrayerCardElement(prayer, true, true));
   });
 }
 
@@ -343,9 +650,11 @@ function renderGroupsView() {
 
   if (activeGroupId && !getGroupById(activeGroupId)) {
     activeGroupId = null;
+    groupReorderMode = false;
   }
 
   if (!activeGroupId) {
+    groupReorderMode = false;
     listView.classList.remove('hidden');
     detailView.classList.add('hidden');
     renderAnsweredArchive();
@@ -358,26 +667,34 @@ function renderGroupsView() {
 }
 
 function renderAnsweredArchive() {
-  const allAnswers = [];
+  // Collect answered prayers grouped by groupId
+  const byGroup = new Map();
+  let totalAnswers = 0;
+
   state.prayers.forEach((prayer) => {
+    if (!prayer.answeredPrayers.length) return;
     const group = getGroupById(prayer.groupId);
-    const groupTitle = group ? group.title : 'General';
+    const gid = group ? group.id : '__general__';
+    const gTitle = group ? group.title : 'General';
+    if (!byGroup.has(gid)) {
+      byGroup.set(gid, { groupId: gid, groupTitle: gTitle, items: [] });
+    }
+    const bucket = byGroup.get(gid);
     prayer.answeredPrayers.forEach((ans) => {
-      allAnswers.push({
+      totalAnswers++;
+      bucket.items.push({
         id: ans.id,
         title: ans.title,
         dateAnswered: ans.dateAnswered,
         explanation: ans.explanation,
         prayerId: prayer.id,
         groupId: prayer.groupId,
-        groupTitle
+        groupTitle: gTitle
       });
     });
   });
 
-  allAnswers.sort((a, b) => (a.dateAnswered > b.dateAnswered ? -1 : a.dateAnswered < b.dateAnswered ? 1 : 0));
-
-  document.getElementById('badge-answered-archive').textContent = String(allAnswers.length);
+  document.getElementById('badge-answered-archive').textContent = String(totalAnswers);
 
   const toggleBtn = document.getElementById('btn-toggle-answered-archive');
   const bodyEl = document.getElementById('answered-archive-body');
@@ -388,13 +705,72 @@ function renderAnsweredArchive() {
 
   if (!answeredArchiveOpen) return;
 
-  if (allAnswers.length === 0) {
-    gridEl.innerHTML = `<p class="small-muted" style="grid-column: 1 / -1;">No answered prayers logged yet. When you log an answered prayer inside any group, it will appear here as its own dated tile.</p>`;
+  if (totalAnswers === 0) {
+    answeredArchiveGroupId = null;
+    gridEl.innerHTML = `<p class="small-muted" style="grid-column: 1 / -1;">No answered prayers logged yet. When you log an answered prayer inside any group, it will appear here organized by group.</p>`;
     return;
   }
 
+  // Order groups following state.groups order
+  const orderedGroupBuckets = [];
+  state.groups.forEach((g) => {
+    if (byGroup.has(g.id)) orderedGroupBuckets.push(byGroup.get(g.id));
+  });
+  byGroup.forEach((bucket, gid) => {
+    if (!orderedGroupBuckets.some((b) => b.groupId === gid)) {
+      orderedGroupBuckets.push(bucket);
+    }
+  });
+
+  if (answeredArchiveGroupId && !byGroup.has(answeredArchiveGroupId)) {
+    answeredArchiveGroupId = null;
+  }
+
   gridEl.innerHTML = '';
-  allAnswers.forEach((item) => {
+
+  // Level 1: Group tiles showing only Group name & Answered count
+  if (!answeredArchiveGroupId) {
+    orderedGroupBuckets.forEach((bucket) => {
+      const card = document.createElement('div');
+      card.className = 'answered-group-card';
+      card.innerHTML = `
+        <h4 class="answered-group-card-title">${escapeHtml(bucket.groupTitle)}</h4>
+        <div class="group-stats">
+          <span class="stat-pill answered">${bucket.items.length} Answered</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        answeredArchiveGroupId = bucket.groupId;
+        renderAnsweredArchive();
+      });
+      gridEl.appendChild(card);
+    });
+    return;
+  }
+
+  // Level 2: Individual dated answered prayer tiles for the selected group
+  const activeBucket = byGroup.get(answeredArchiveGroupId);
+  const items = [...activeBucket.items].sort((a, b) =>
+    a.dateAnswered > b.dateAnswered ? -1 : a.dateAnswered < b.dateAnswered ? 1 : 0
+  );
+
+  const subHeader = document.createElement('div');
+  subHeader.className = 'answered-sub-header';
+  subHeader.style.gridColumn = '1 / -1';
+  subHeader.innerHTML = `
+    <div class="answered-sub-header-left">
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-answered-back-groups">&larr; Answered Groups</button>
+      <h4 class="answered-sub-title">${escapeHtml(activeBucket.groupTitle)}</h4>
+      <span class="stat-pill answered">${items.length} Answered</span>
+    </div>
+  `;
+  subHeader.querySelector('#btn-answered-back-groups').addEventListener('click', () => {
+    answeredArchiveGroupId = null;
+    renderAnsweredArchive();
+  });
+  gridEl.appendChild(subHeader);
+
+  items.forEach((item) => {
     const tile = document.createElement('div');
     tile.className = 'answered-tile-card';
     tile.innerHTML = `
@@ -402,7 +778,6 @@ function renderAnsweredArchive() {
         <h4 class="answered-tile-title">${escapeHtml(item.title)}</h4>
         <div class="answered-tile-meta">
           <span>Answered: ${escapeHtml(formatDisplayDate(item.dateAnswered))}</span>
-          <span class="group-chip">${escapeHtml(item.groupTitle)}</span>
         </div>
         ${item.explanation ? `<p class="answered-tile-explanation">${escapeHtml(item.explanation)}</p>` : ''}
       </div>
@@ -426,6 +801,7 @@ function jumpToOriginalPrayer(prayerId) {
   activeTab = 'groups';
   activeGroupId = prayer.groupId;
   groupFilter = prayer.isAnswered ? 'answered' : 'active';
+  groupReorderMode = false;
   expandedAnswered.add(prayer.id);
   setActiveTab('groups');
 
@@ -490,6 +866,7 @@ function renderGroupsGrid() {
       }
       activeGroupId = group.id;
       groupFilter = 'active';
+      groupReorderMode = false;
       renderGroupsView();
     });
 
@@ -512,15 +889,22 @@ function renderGroupDetail(group) {
     pill.classList.toggle('active', pill.dataset.filter === groupFilter);
   });
 
+  const sortSelect = document.getElementById('group-sort-select');
+  sortSelect.value = group.sortMode || 'newest';
+
   let shown = allInGroup;
   if (groupFilter === 'active') shown = activeList;
   if (groupFilter === 'answered') shown = answeredList;
 
-  shown = [...shown].sort((a, b) => {
-    if (a.isAnswered !== b.isAnswered) return a.isAnswered ? 1 : -1;
-    if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
-    return a.dateCreated > b.dateCreated ? -1 : 1;
-  });
+  shown = sortGroupPrayers(shown, group.sortMode || 'newest');
+
+  const reorderBtn = document.getElementById('btn-group-reorder');
+  if (shown.length < 2) {
+    groupReorderMode = false;
+  }
+  reorderBtn.classList.toggle('hidden', shown.length < 2);
+  reorderBtn.classList.toggle('btn-reorder-active', groupReorderMode);
+  reorderBtn.textContent = groupReorderMode ? 'Done Reordering' : '↕ Reorder';
 
   const listEl = document.getElementById('group-prayer-list');
   if (shown.length === 0) {
@@ -539,23 +923,31 @@ function renderGroupDetail(group) {
     return;
   }
 
+  if (groupReorderMode) {
+    renderReorderList(listEl, shown, 'group', group.id);
+    return;
+  }
+
   listEl.innerHTML = '';
   shown.forEach((prayer) => {
-    listEl.appendChild(createPrayerCardElement(prayer, false));
+    listEl.appendChild(createPrayerCardElement(prayer, false, false));
   });
 }
 
-function createPrayerCardElement(prayer, showGroupChip) {
+function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false) {
   const group = getGroupById(prayer.groupId);
   const showElapsed = state.settings.showElapsedCounter && !prayer.hideElapsed;
   const elapsedText = formatElapsedLabel(prayer);
   const addExpanded = expandedAdditional.has(prayer.id);
   const ansExpanded = expandedAnswered.has(prayer.id);
+  const daysSincePrayed = getDaysSincePrayed(prayer);
+  const prayedToday = !prayer.isAnswered && prayer.lastPrayedDate === todayStr();
 
   const card = document.createElement('article');
   card.className = 'prayer-card';
   card.dataset.prayerId = prayer.id;
   if (prayer.isAnswered) card.classList.add('is-answered');
+  else if (isNeglectedView) card.classList.add('is-neglected');
   else if (prayer.isPriority) card.classList.add('is-priority');
   const formattedPrayer = formatPrayerTextHtml(prayer.text, false);
 
@@ -565,6 +957,7 @@ function createPrayerCardElement(prayer, showGroupChip) {
         <div class="prayer-title-row">
           <h3 class="prayer-title">${escapeHtml(prayer.title)}</h3>
           ${showGroupChip && group ? `<span class="group-chip">${escapeHtml(group.title)}</span>` : ''}
+          ${isNeglectedView ? `<span class="neglected-chip">${daysSincePrayed} day${daysSincePrayed === 1 ? '' : 's'} since last prayed</span>` : ''}
           ${prayer.isAnswered ? `<span class="answered-chip">Answered</span>` : ''}
         </div>
         <div class="prayer-meta">
@@ -586,6 +979,11 @@ function createPrayerCardElement(prayer, showGroupChip) {
 
     <div class="prayer-actions">
       <button class="btn btn-pray btn-sm" data-action="pray-now">Pray Now</button>
+      ${
+        !prayer.isAnswered
+          ? `<button class="btn btn-prayed btn-sm ${prayedToday ? 'prayed-today' : ''}" data-action="mark-prayed">${prayedToday ? '&#10003; Prayed Today' : 'Prayed'}</button>`
+          : ''
+      }
       <button class="btn btn-secondary btn-sm" data-action="toggle-additional">
         Additional Requests <span class="count-pill">${prayer.additionalRequests.length}</span>
       </button>
@@ -593,6 +991,7 @@ function createPrayerCardElement(prayer, showGroupChip) {
         Answered Prayer <span class="count-pill">${prayer.answeredPrayers.length}</span>
       </button>
       <button class="btn btn-ghost btn-sm" data-action="edit-prayer">Edit</button>
+      ${isNeglectedView ? `<button class="btn btn-danger btn-sm" data-action="delete-prayer-quick">Delete</button>` : ''}
     </div>
 
     <!-- Additional Requests Panel -->
@@ -679,6 +1078,18 @@ function createPrayerCardElement(prayer, showGroupChip) {
       showToast('Prayer moved back to Active');
     } else if (action === 'pray-now') {
       openPrayNow(prayer);
+    } else if (action === 'mark-prayed') {
+      prayer.lastPrayedDate = todayStr();
+      saveState();
+      render();
+      showToast('Marked as prayed today');
+    } else if (action === 'delete-prayer-quick') {
+      if (confirm(`Delete "${prayer.title}" from its Group and Priority list?`)) {
+        state.prayers = state.prayers.filter((x) => x.id !== prayer.id);
+        saveState();
+        render();
+        showToast('Prayer deleted');
+      }
     } else if (action === 'edit-prayer') {
       openPrayerModal(prayer);
     } else if (action === 'toggle-additional') {
@@ -711,7 +1122,11 @@ function createPrayerCardElement(prayer, showGroupChip) {
       if (ans) openAnsweredModal(prayer, ans);
     } else if (action === 'delete-answered') {
       if (confirm('Delete this answered prayer record?')) {
+        const removed = prayer.answeredPrayers.find((a) => a.id === btn.dataset.ansId);
         prayer.answeredPrayers = prayer.answeredPrayers.filter((a) => a.id !== btn.dataset.ansId);
+        if (removed) {
+          prayer.text = unmarkNumberedLineAnswered(prayer.text, removed);
+        }
         saveState();
         render();
         showToast('Answered record deleted');
@@ -790,10 +1205,20 @@ function openPrayNow(prayer) {
   document.body.style.overflow = 'hidden';
 }
 
-function closePrayNow() {
+function closePrayNow(markPrayed = false) {
+  const pId = currentPrayNowPrayerId;
   currentPrayNowPrayerId = null;
   document.getElementById('pray-now-overlay').classList.add('hidden');
   document.body.style.overflow = '';
+  if (markPrayed && pId) {
+    const p = getPrayerById(pId);
+    if (p && !p.isAnswered) {
+      p.lastPrayedDate = todayStr();
+      saveState();
+      render();
+      showToast('Marked as prayed today');
+    }
+  }
   window.scrollTo({ top: savedScrollY, behavior: 'instant' });
 }
 
@@ -1216,6 +1641,7 @@ function applyThemeAndSettings() {
 
   document.getElementById('setting-motion').checked = Boolean(state.settings.motionEnabled);
   document.getElementById('setting-show-elapsed').checked = Boolean(state.settings.showElapsedCounter);
+  document.getElementById('setting-neglected-days').value = String(getNeglectedThreshold());
 
   renderThemeSwatches();
   BgAnimator.configure(themeObj.id, Boolean(state.settings.motionEnabled));
@@ -1720,7 +2146,7 @@ function buildImportDataset(sheets) {
     const clean = String(name || 'General').trim() || 'General';
     const key = clean.toLowerCase();
     if (!groupMap.has(key)) {
-      groupMap.set(key, { id: uid(), title: clean, createdAt: todayStr() });
+      groupMap.set(key, { id: uid(), title: clean, createdAt: todayStr(), sortMode: 'newest' });
     }
     return groupMap.get(key);
   }
@@ -1792,6 +2218,10 @@ function buildImportDataset(sheets) {
         groupId: group.id,
         title: title || text.slice(0, 50),
         dateCreated,
+        elapsedStartDate: '',
+        lastPrayedDate: todayStr(),
+        groupOrder: prayers.length,
+        priorityOrder: prayers.length,
         text,
         isPriority: isAnswered ? false : isPriority,
         hideElapsed: false,
@@ -2054,6 +2484,25 @@ function initEventListeners() {
   // Primary Tabs
   document.getElementById('tab-priority').addEventListener('click', () => setActiveTab('priority'));
   document.getElementById('tab-groups').addEventListener('click', () => setActiveTab('groups'));
+  document.getElementById('tab-neglected').addEventListener('click', () => setActiveTab('neglected'));
+
+  // Reorder toggles & Group Sort Mode picker
+  document.getElementById('btn-priority-reorder').addEventListener('click', () => {
+    priorityReorderMode = !priorityReorderMode;
+    renderPriorityView();
+  });
+  document.getElementById('btn-group-reorder').addEventListener('click', () => {
+    groupReorderMode = !groupReorderMode;
+    renderGroupsView();
+  });
+  document.getElementById('group-sort-select').addEventListener('change', (e) => {
+    const g = getGroupById(activeGroupId);
+    if (!g) return;
+    g.sortMode = e.target.value;
+    groupReorderMode = false;
+    saveState();
+    renderGroupsView();
+  });
 
   // Group buttons
   document.getElementById('btn-new-group').addEventListener('click', () => openGroupModal(null));
@@ -2081,7 +2530,7 @@ function initEventListeners() {
   });
 
   // Pray Now controls
-  document.getElementById('btn-pray-done').addEventListener('click', closePrayNow);
+  document.getElementById('btn-pray-done').addEventListener('click', () => closePrayNow(true));
   document.getElementById('btn-font-dec').addEventListener('click', () => {
     state.settings.prayFontSize = Math.max(13, (state.settings.prayFontSize || 19) - 2);
     saveState();
@@ -2145,7 +2594,7 @@ function initEventListeners() {
       if (g) g.title = title;
       showToast('Group renamed');
     } else {
-      const newGroup = { id: uid(), title, createdAt: todayStr() };
+      const newGroup = { id: uid(), title, createdAt: todayStr(), sortMode: 'newest' };
       state.groups.push(newGroup);
       activeGroupId = newGroup.id;
       showToast('Group created');
@@ -2179,11 +2628,17 @@ function initEventListeners() {
       }
       showToast('Prayer updated');
     } else {
+      const groupPeers = state.prayers.filter((x) => x.groupId === groupId);
+      const prioPeers = state.prayers.filter((x) => x.isPriority && !x.isAnswered);
       state.prayers.push({
         id: uid(),
         groupId,
         title,
         dateCreated,
+        elapsedStartDate: '',
+        lastPrayedDate: todayStr(),
+        groupOrder: getNextTopOrder(groupPeers, 'groupOrder'),
+        priorityOrder: getNextTopOrder(prioPeers, 'priorityOrder'),
         text,
         isPriority,
         hideElapsed,
@@ -2252,11 +2707,17 @@ function initEventListeners() {
 
     // Remove from child list and add as standalone parent in the same group
     parent.additionalRequests = parent.additionalRequests.filter((a) => a.id !== subId);
+    const groupPeers = state.prayers.filter((x) => x.groupId === parent.groupId);
+    const prioPeers = state.prayers.filter((x) => x.isPriority && !x.isAnswered);
     state.prayers.push({
       id: uid(),
       groupId: parent.groupId,
       title,
       dateCreated,
+      elapsedStartDate: '',
+      lastPrayedDate: todayStr(),
+      groupOrder: getNextTopOrder(groupPeers, 'groupOrder'),
+      priorityOrder: getNextTopOrder(prioPeers, 'priorityOrder'),
       text,
       isPriority,
       hideElapsed: false,
@@ -2272,9 +2733,10 @@ function initEventListeners() {
     showToast('Promoted to standalone prayer');
   });
 
-  // Collapsible Answered Prayers Archive Tile
+  // Collapsible Answered Prayers Archive Tile (Two-Level)
   document.getElementById('btn-toggle-answered-archive').addEventListener('click', () => {
     answeredArchiveOpen = !answeredArchiveOpen;
+    if (!answeredArchiveOpen) answeredArchiveGroupId = null;
     renderAnsweredArchive();
   });
 
@@ -2333,16 +2795,29 @@ function initEventListeners() {
       if (prayer.isAnswered) prayer.answeredDate = dateAnswered;
       showToast('Answered record updated');
     } else {
-      prayer.answeredPrayers.unshift({ id: uid(), title, dateAnswered, explanation });
-      expandedAnswered.add(prayer.id);
-
+      let linkedLineIndex = null;
+      let linkedLineBody = '';
       const pickerWrap = document.getElementById('answered-list-picker-wrap');
       const pickerVal = document.getElementById('answered-list-picker').value;
       const markLineCheck = document.getElementById('answered-mark-line-check').checked;
+
       if (!pickerWrap.classList.contains('hidden') && pickerVal && pickerVal.startsWith('line:') && markLineCheck) {
         const lineIdx = parseInt(pickerVal.slice(5), 10);
+        const item = parseNumberedLines(prayer.text).find((it) => it.lineIndex === lineIdx);
+        linkedLineIndex = lineIdx;
+        linkedLineBody = item ? item.body : title;
         prayer.text = markNumberedLineAnswered(prayer.text, lineIdx);
       }
+
+      prayer.answeredPrayers.unshift({
+        id: uid(),
+        title,
+        dateAnswered,
+        explanation,
+        linkedLineIndex,
+        linkedLineBody
+      });
+      expandedAnswered.add(prayer.id);
 
       if (markParent) {
         prayer.isAnswered = true;
@@ -2373,6 +2848,43 @@ function initEventListeners() {
     state.settings.showElapsedCounter = e.target.checked;
     saveState();
     render();
+  });
+
+  document.getElementById('setting-neglected-days').addEventListener('change', (e) => {
+    const val = parseInt(e.target.value, 10);
+    const clamped = Number.isFinite(val) ? Math.max(1, Math.min(365, val)) : 14;
+    state.settings.neglectedDays = clamped;
+    e.target.value = String(clamped);
+    saveState();
+    render();
+    showToast(`Neglected clock set to ${clamped} day${clamped === 1 ? '' : 's'}`);
+  });
+
+  document.getElementById('btn-reset-all-timers').addEventListener('click', () => {
+    const activeCount = state.prayers.filter((p) => !p.isAnswered).length;
+    if (activeCount === 0) {
+      showToast('No active prayers to reset.');
+      return;
+    }
+    if (
+      !confirm(
+        `Reset elapsed day counters and neglected prayer clocks to today for all ${activeCount} active prayer(s)?
+
+All prayers, groups, original Created dates, and answered history will remain untouched.`
+      )
+    ) {
+      return;
+    }
+    const today = todayStr();
+    state.prayers.forEach((p) => {
+      if (!p.isAnswered) {
+        p.elapsedStartDate = today;
+        p.lastPrayedDate = today;
+      }
+    });
+    saveState();
+    render();
+    showToast('All active prayer timers reset to today');
   });
 
   // Spreadsheet Import (.xlsx / .csv)
@@ -2475,8 +2987,8 @@ function initEventListeners() {
       }
       state = {
         version: APP_VERSION,
-        groups: parsed.groups,
-        prayers: parsed.prayers.map(normalizePrayer),
+        groups: parsed.groups.map(normalizeGroup),
+        prayers: parsed.prayers.map((p, idx) => normalizePrayer(p, idx)),
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       activeGroupId = null;
@@ -2510,6 +3022,10 @@ function initEventListeners() {
 // ==========================================================================
 
 (function init() {
+  if (needsMigrationSave) {
+    saveState();
+    needsMigrationSave = false;
+  }
   initEventListeners();
   applyThemeAndSettings();
 

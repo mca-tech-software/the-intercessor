@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v3) - Stylesheet
+   The Intercessor (v4) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -281,7 +281,7 @@ body[data-theme="starry-night"] .brand-icon {
 /* Main Navigation Tabs */
 .main-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-top: 12px;
   padding: 6px;
@@ -1462,4 +1462,290 @@ body[data-theme="starry-night"] .filter-pill.active {
   0% { box-shadow: 0 0 0 0 rgba(31, 122, 76, 0.55); border-color: var(--success); }
   40% { box-shadow: 0 0 0 8px rgba(31, 122, 76, 0.25); border-color: var(--success); }
   100% { box-shadow: var(--shadow); }
+}
+
+/* ==========================================================================
+   v4 Additions: 3-Tab Nav, Neglected Prayers, Reorder Mode, Two-Level Answered
+   ========================================================================== */
+
+.tab-badge.neglected-badge {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tab-btn[aria-selected="true"] .tab-badge.neglected-badge {
+  background: rgba(255, 255, 255, 0.28);
+  color: inherit;
+}
+
+.toolbar-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.group-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.group-controls-row .filter-bar {
+  margin-bottom: 0;
+}
+
+.sort-reorder-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sort-select {
+  width: auto;
+  min-height: 36px;
+  padding: 5px 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.btn-reorder-active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+body[data-theme="christmas"] .btn-reorder-active,
+body[data-theme="starry-night"] .btn-reorder-active {
+  color: #0e1726;
+}
+
+/* Compact Reorder List */
+.reorder-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  font-size: 0.86rem;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.reorder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  transition: transform 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.reorder-row.dragging {
+  opacity: 0.5;
+  border-color: var(--accent);
+}
+
+.reorder-row.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.reorder-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 32px;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.reorder-num {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 22px;
+  flex-shrink: 0;
+}
+
+.reorder-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.reorder-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reorder-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.reorder-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.reorder-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 0.9rem;
+}
+
+.reorder-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Neglected & Prayed Today Styling */
+.prayer-card.is-neglected {
+  border-left: 4px solid var(--danger);
+}
+
+.neglected-chip {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btn-prayed {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: transparent;
+}
+
+.btn-prayed:hover {
+  background: var(--success);
+  color: #ffffff;
+}
+
+.btn-prayed.prayed-today {
+  background: var(--surface-soft);
+  color: var(--success);
+  border-color: var(--success);
+}
+
+/* Two-Level Answered Prayers Archive */
+.answered-group-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.answered-group-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--success);
+}
+
+.answered-group-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  word-break: break-word;
+}
+
+.answered-sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.answered-sub-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.answered-sub-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+/* Settings Inline Rows */
+.setting-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.days-input {
+  width: 82px;
+  text-align: center;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.reset-timers-row {
+  border-top: 1px dashed var(--border);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+@media (max-width: 520px) {
+  .tab-btn {
+    font-size: 0.88rem;
+    gap: 5px;
+    padding: 0 4px;
+  }
+  .tab-badge {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    font-size: 0.72rem;
+  }
 }

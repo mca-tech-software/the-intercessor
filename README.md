@@ -1,29 +1,36 @@
-# The Intercessor (v3)
+# The Intercessor (v4)
 
 An offline-first personal prayer journal Progressive Web App (PWA) designed for GitHub Pages, iPad, Android, and Windows 11.
 
-## What's New in Version 3
+## What's New in Version 4
 
-- **Partial List Answer Helper**: When a prayer contains a numbered list (`1.`, `2.`, `3.`, etc.), the **Log Answered Prayer** popup lets you pick either the **Whole Prayer** or an individual numbered item. Picking one item auto-fills the answer title, keeps the parent prayer active (with its elapsed day counter and Priority status intact), and optionally marks that line with a subtle checkmark/strikethrough on the card while hiding it in **Pray Now** mode (with a one-tap toggle to show/hide answered lines).
-- **Collapsible "Answered Prayers" Tile**: A dedicated collapsible tile on the **Groups** view collects every logged answered prayer across all groups into individual dated tiles, each with a **View Original Prayer →** button that jumps straight back to the parent prayer.
-- **Dictation Auto-Capitalization & `"new item"` Command**: Automatically capitalizes the first spoken letter in an empty box, after saying **"new line"**, or after starting a numbered item (`1. `, `2. `, etc.). Adds **"new item"** alongside **"next item"** and **"next number"**.
-- **Included `README.md`**: Added documentation for GitHub Pages deployment, updates, spreadsheet imports, and backups.
+- **Reset All Timers (in Settings)**: One-tap button (with confirmation) to restart both the **Elapsed Day Counter** and the **Neglected Prayer Clock** from today on all active prayers—without deleting any prayers, groups, additional requests, original Created dates, or answered records.
+- **Two-Level Collapsible "Answered Prayers" Section**: Expanding the **Answered Prayers** tile on the Groups screen shows Group tiles displaying only each group's title and its **`X Answered`** count. Tapping a group tile opens all of that group's individual dated answered prayer tiles (newest first) with a back button and **View Original Prayer →** links.
+- **Bug Fix — Deleting Partial List Answers Unmarks the Line**: Deleting a logged answered prayer for a numbered list item automatically removes the `✓` checkmark and strikethrough from that line in the prayer text (including items previously marked in v3), restoring it as an active item on the card and in **Pray Now**.
+- **Neglected Prayers Tab & Adjustable Two-Week Clock**:
+  - Active prayers not prayed for in **14 days** (adjustable in Settings) automatically appear in the new **Neglected** tab with a live count badge and days-since-prayed label.
+  - Tapping **Done** after **Pray Now** automatically logs today as **Last Prayed** and resets the countdown; each active prayer card also includes a quick **Prayed** button.
+  - Existing active prayers upgraded from v3 start their 14-day clock from the upgrade date.
+- **Custom Prayer Ordering (Groups & Priority Tab)**:
+  - Compact **Reorder** mode on each Group and on the **Priority** tab with one-tap **Top (`⤒`)**, **Up (`↑`)**, **Down (`↓`)**, and desktop drag-and-drop (`⋮⋮`).
+  - Sort Mode dropdown per Group (**Newest First**, **Custom Order**, or **A–Z by Title**). Custom order saves automatically and is included in JSON backups.
 
 ### Previous Versions
-- **v2**: Added one-tap `1. List` button, Enter-key auto-numbering, spoken list commands, auto-pause voice dictation on keyboard edit, and Choose-Your-Folder export (native Share Sheet on iPad/Android, Save As dialog on Windows 11).
-- **v1**: Initial release with Prayer Groups, live-synced Priority tab, elapsed day counter (with global and per-prayer hide toggles), independent Additional Requests with Promote to Parent, Answered Prayers log, full-screen Pray Now mode with A−/A+ text sizing, animated seasonal backgrounds, offline `.xlsx`/`.csv` import, and unencrypted JSON/CSV backups.
+- **v3**: Partial List Answer helper for numbered lists, collapsible Answered Prayers tile, dictation auto-capitalization + `"new item"` command, and `README.md`.
+- **v2**: One-tap `1. List` button, Enter-key auto-numbering, spoken list commands, auto-pause voice dictation on keyboard edit, and Choose-Your-Folder export (native Share Sheet on iPad/Android, Save As dialog on Windows 11).
+- **v1**: Initial release with Prayer Groups, live-synced Priority tab, elapsed day counter, independent Additional Requests with Promote to Parent, Answered Prayers log, full-screen Pray Now mode with A−/A+ text sizing, animated seasonal backgrounds, offline `.xlsx`/`.csv` import, and unencrypted JSON/CSV backups.
 
 ---
 
 ## GitHub Pages Setup & Updating
 
 ### First-Time Install
-1. Unzip `The-Intercessor-v3.zip` and upload all root files directly into your GitHub repository.
+1. Unzip `The-Intercessor-v4.zip` and upload all root files directly into your GitHub repository.
 2. In GitHub, open **Settings → Pages** and set **Deploy from a branch** (`main` / `root`).
 3. Visit your GitHub Pages URL on your iPad or phone and tap **Add to Home Screen** (installs as **Intercessor**).
 
 ### Updating from an Earlier Version
-1. Unzip `The-Intercessor-v3.zip` and upload the files to the root of your repository, replacing the previous files.
+1. Unzip `The-Intercessor-v4.zip` and upload the files to the root of your repository, replacing the previous files.
 2. Wait ~1 minute for GitHub Pages to finish deploying.
 3. Open the app, tap the **Settings** gear icon, and tap **Check for Updates** (or tap **Update Now** on the in-app banner). All saved prayers and settings remain intact in local storage.
 
@@ -49,17 +56,8 @@ You can also tap **Download Sample Template (.csv)** in Settings for a ready-to-
 
 ---
 
-## Voice Dictation & Numbered List Tips
-
-- Tap **`1. List`** next to **Dictate** to insert `1. ` (or the next number in sequence).
-- Press **Enter/Return** on a numbered line to continue to the next number automatically; press **Enter** on a blank numbered line to exit the list.
-- While using the **Dictate** button, say **"new line"** for a line break, or **"new item"**, **"next item"**, or **"next number"** to start the next numbered item with automatic capitalization.
-- Typing or editing with the keyboard automatically pauses dictation so your corrections are never overwritten—tap **Dictate** again to resume cleanly.
-
----
-
 ## Persistent Storage & Backups
 
-- All prayers, groups, and settings auto-save immediately to your device (`localStorage`, unencrypted).
+- All prayers, groups, custom orders, and settings auto-save immediately to your device (`localStorage`, unencrypted).
 - **iPad & Android**: Exporting JSON Backup, CSV, or the Sample Template opens the native **Share Sheet** so you can choose **Save to Files**, **Google Drive**, or **My Files**. (On Android Chrome, JSON backups may share as `.json.txt` to satisfy Chrome's Share allowlist; **Restore JSON Backup** accepts both `.json` and `.json.txt`.)
 - **Windows 11 PC**: Exporting opens a native **Save As** folder picker in Chrome/Edge.

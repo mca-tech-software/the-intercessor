@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v3</span>
+          <span class="version-pill">v4</span>
         </div>
       </div>
       <div class="header-actions">
@@ -58,6 +58,10 @@
         <span class="tab-label">Groups</span>
         <span id="badge-groups" class="tab-badge">0</span>
       </button>
+      <button id="tab-neglected" class="tab-btn" role="tab" aria-selected="false">
+        <span class="tab-label">Neglected</span>
+        <span id="badge-neglected" class="tab-badge neglected-badge">0</span>
+      </button>
     </nav>
 
     <!-- Main View Container -->
@@ -69,7 +73,10 @@
             <h2 class="section-title">Priority Prayers</h2>
             <p class="section-subtitle">High-priority requests across all groups (synced live with their home group)</p>
           </div>
-          <button id="btn-priority-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+          <div class="toolbar-btn-group">
+            <button id="btn-priority-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
+            <button id="btn-priority-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+          </div>
         </div>
         <div id="priority-list" class="prayer-list"></div>
       </section>
@@ -114,14 +121,35 @@
             <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
           </div>
 
-          <div class="filter-bar" role="tablist" aria-label="Filter prayers">
-            <button class="filter-pill active" data-filter="active">Active (<span id="count-filter-active">0</span>)</button>
-            <button class="filter-pill" data-filter="answered">Answered (<span id="count-filter-answered">0</span>)</button>
-            <button class="filter-pill" data-filter="all">All (<span id="count-filter-all">0</span>)</button>
+          <div class="group-controls-row">
+            <div class="filter-bar" role="tablist" aria-label="Filter prayers">
+              <button class="filter-pill active" data-filter="active">Active (<span id="count-filter-active">0</span>)</button>
+              <button class="filter-pill" data-filter="answered">Answered (<span id="count-filter-answered">0</span>)</button>
+              <button class="filter-pill" data-filter="all">All (<span id="count-filter-all">0</span>)</button>
+            </div>
+            <div class="sort-reorder-controls">
+              <select id="group-sort-select" class="text-input sort-select" aria-label="Sort prayers">
+                <option value="newest">Newest First</option>
+                <option value="custom">Custom Order</option>
+                <option value="alpha">A&ndash;Z by Title</option>
+              </select>
+              <button id="btn-group-reorder" class="btn btn-secondary btn-sm" type="button">&#8597; Reorder</button>
+            </div>
           </div>
 
           <div id="group-prayer-list" class="prayer-list"></div>
         </div>
+      </section>
+
+      <!-- Neglected Prayers Tab View -->
+      <section id="view-neglected" class="view-section hidden" aria-label="Neglected Prayers">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="section-title">Neglected Prayers</h2>
+            <p id="neglected-subtitle" class="section-subtitle">Active prayers not prayed for in 14+ days (synced live with their home group)</p>
+          </div>
+        </div>
+        <div id="neglected-list" class="prayer-list"></div>
       </section>
     </main>
   </div>
@@ -386,6 +414,20 @@
             </div>
             <input type="checkbox" id="setting-show-elapsed" class="toggle-input" />
           </label>
+          <div class="setting-inline-row">
+            <div>
+              <strong>Neglected Prayers Clock (Days)</strong>
+              <p class="small-muted">Show active prayers in the Neglected tab after this many days without praying</p>
+            </div>
+            <input type="number" id="setting-neglected-days" class="text-input days-input" min="1" max="365" value="14" />
+          </div>
+          <div class="setting-inline-row reset-timers-row">
+            <div>
+              <strong>Reset All Timers</strong>
+              <p class="small-muted">Restart elapsed day counters and neglected clocks from today on all active prayers (keeps all prayers, dates, and answers intact)</p>
+            </div>
+            <button type="button" id="btn-reset-all-timers" class="btn btn-secondary btn-sm">Reset Timers</button>
+          </div>
         </section>
 
         <!-- Spreadsheet Import -->
@@ -437,7 +479,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 3
+              <strong>The Intercessor</strong> &mdash; Version 4
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
