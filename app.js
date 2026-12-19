@@ -1,0 +1,1988 @@
+/* ==========================================================================
+   The Intercessor (v1) - Offline-First Prayer Journal PWA
+   ========================================================================== */
+
+const APP_VERSION = 1;
+const STORAGE_KEY = 'the_intercessor_data_v1';
+
+const THEMES = [
+  { id: 'christmas', name: 'Christmas', swatch: 'linear-gradient(135deg, #0b261c, #143f2d, #d4a33b)', themeColor: '#0b261c' },
+  { id: 'autumn-leaves', name: 'Autumn Leaves', swatch: 'linear-gradient(135deg, #7c2d12, #d97706, #fef3c7)', themeColor: '#7c2d12' },
+  { id: 'winter-snow', name: 'Winter Snow', swatch: 'linear-gradient(135deg, #1e3a5f, #3b6998, #93b5d4)', themeColor: '#1e3a5f' },
+  { id: 'spring-meadow', name: 'Spring Meadow', swatch: 'linear-gradient(135deg, #bae6fd, #d9f99d, #86efac)', themeColor: '#1d6f42' },
+  { id: 'summer-sky', name: 'Summer Sky', swatch: 'linear-gradient(135deg, #0284c7, #38bdf8, #e0f2fe)', themeColor: '#0284c7' },
+  { id: 'morning-sunrise', name: 'Morning Sunrise', swatch: 'linear-gradient(135deg, #fce3c8, #f5b992, #84a5c7)', themeColor: '#2c4c8a' },
+  { id: 'starry-night', name: 'Starry Night', swatch: 'linear-gradient(135deg, #070d1f, #101d3b, #6ea1ff)', themeColor: '#070d1f' },
+  { id: 'classic-parchment', name: 'Classic Parchment', swatch: 'linear-gradient(135deg, #f4ece0, #e9dcc7)', themeColor: '#6e4f28' }
+];
+
+const DEFAULT_STATE = {
+  version: APP_VERSION,
+  groups: [],
+  prayers: [],
+  settings: {
+    theme: 'morning-sunrise',
+    motionEnabled: true,
+    showElapsedCounter: true,
+    prayFontSize: 19
+  }
+};
+
+let state = loadState();
+let activeTab = 'groups';
+let activeGroupId = null;
+let groupFilter = 'active';
+const expandedAdditional = new Set();
+const expandedAnswered = new Set();
+let savedScrollY = 0;
+let pendingImportData = null;
+let swRegistration = null;
+
+// Voice Dictation State
+let activeRecognition = null;
+let activeMicTargetId = null;
+
+// ==========================================================================
+// Persistence & Helpers
+// ==========================================================================
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_STATE);
+    const parsed = JSON.parse(raw);
+    return {
+      version: APP_VERSION,
+      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+      prayers: Array.isArray(parsed.prayers) ? parsed.prayers.map(normalizePrayer) : [],
+      settings: {
+        ...DEFAULT_STATE.settings,
+        ...(parsed.settings || {})
+      }
+    };
+  } catch (err) {
+    console.error('Failed to load state:', err);
+    return structuredClone(DEFAULT_STATE);
+  }
+}
+
+function normalizePrayer(p) {
+  return {
+    id: p.id || uid(),
+    groupId: p.groupId || '',
+    title: String(p.title || 'Untitled Prayer'),
+    dateCreated: isValidDateStr(p.dateCreated) ? p.dateCreated : todayStr(),
+    text: String(p.text || ''),
+    isPriority: Boolean(p.isPriority),
+    hideElapsed: Boolean(p.hideElapsed),
+    isAnswered: Boolean(p.isAnswered),
+    answeredDate: isValidDateStr(p.answeredDate) ? p.answeredDate : '',
+    additionalRequests: Array.isArray(p.additionalRequests)
+      ? p.additionalRequests.map((a) => ({
+          id: a.id || uid(),
+          date: isValidDateStr(a.date) ? a.date : todayStr(),
+          text: String(a.text || '')
+        }))
+      : [],
+    answeredPrayers: Array.isArray(p.answeredPrayers)
+      ? p.answeredPrayers.map((ans) => ({
+          id: ans.id || uid(),
+          title: String(ans.title || p.title || 'Answered Prayer'),
+          dateAnswered: isValidDateStr(ans.dateAnswered) ? ans.dateAnswered : todayStr(),
+          explanation: String(ans.explanation || '')
+        }))
+      : []
+  };
+}
+
+function saveState() {
+  try {
+    state.version = APP_VERSION;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.error('Save failed:', err);
+    showToast('Could not save data (storage may be full).');
+  }
+}
+
+function uid() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+}
+
+function todayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function isValidDateStr(s) {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+}
+
+function parseLocalDate(dateStr) {
+  if (!isValidDateStr(dateStr)) return new Date();
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatDisplayDate(dateStr) {
+  if (!isValidDateStr(dateStr)) return dateStr || '';
+  const dt = parseLocalDate(dateStr);
+  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function calcElapsedDays(startStr, endStr) {
+  const start = parseLocalDate(startStr);
+  const end = endStr && isValidDateStr(endStr) ? parseLocalDate(endStr) : parseLocalDate(todayStr());
+  const diffMs = end.getTime() - start.getTime();
+  return Math.max(0, Math.round(diffMs / 86400000));
+}
+
+function formatElapsedLabel(prayer) {
+  if (prayer.isAnswered) {
+    const endDate = prayer.answeredDate || (prayer.answeredPrayers[0] && prayer.answeredPrayers[0].dateAnswered) || todayStr();
+    const days = calcElapsedDays(prayer.dateCreated, endDate);
+    if (days === 0) return 'Answered same day';
+    if (days === 1) return 'Answered in 1 day';
+    return `Answered in ${days} days`;
+  }
+  const days = calcElapsedDays(prayer.dateCreated);
+  if (days === 0) return 'Today (0 days)';
+  if (days === 1) return '1 day elapsed';
+  return `${days} days elapsed`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => {
+    el.classList.add('hidden');
+  }, 2600);
+}
+
+function getGroupById(id) {
+  return state.groups.find((g) => g.id === id) || null;
+}
+
+function getPrayerById(id) {
+  return state.prayers.find((p) => p.id === id) || null;
+}
+
+// ==========================================================================
+// Navigation & Rendering
+// ==========================================================================
+
+function setActiveTab(tab) {
+  activeTab = tab;
+  const tabPriority = document.getElementById('tab-priority');
+  const tabGroups = document.getElementById('tab-groups');
+  const viewPriority = document.getElementById('view-priority');
+  const viewGroups = document.getElementById('view-groups');
+
+  const isPriority = tab === 'priority';
+  tabPriority.setAttribute('aria-selected', String(isPriority));
+  tabGroups.setAttribute('aria-selected', String(!isPriority));
+  viewPriority.classList.toggle('hidden', !isPriority);
+  viewGroups.classList.toggle('hidden', isPriority);
+
+  render();
+}
+
+function render() {
+  updateTabBadges();
+  if (activeTab === 'priority') {
+    renderPriorityView();
+  } else {
+    renderGroupsView();
+  }
+}
+
+function updateTabBadges() {
+  const priorityCount = state.prayers.filter((p) => p.isPriority && !p.isAnswered).length;
+  document.getElementById('badge-priority').textContent = String(priorityCount);
+  document.getElementById('badge-groups').textContent = String(state.groups.length);
+}
+
+function renderPriorityView() {
+  const container = document.getElementById('priority-list');
+  const addBtn = document.getElementById('btn-priority-add-prayer');
+  addBtn.classList.toggle('hidden', state.groups.length === 0);
+
+  const items = state.prayers
+    .filter((p) => p.isPriority && !p.isAnswered)
+    .sort((a, b) => (a.dateCreated > b.dateCreated ? -1 : 1));
+
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>No Priority Prayers Right Now</h3>
+        <p>Tap the star (&#9734;) on any prayer inside a Group to place it here for focused prayer. It will stay in its original Group and stay completely in sync.</p>
+        <button class="btn btn-primary" id="btn-empty-go-groups">Open Prayer Groups</button>
+      </div>
+    `;
+    const btn = document.getElementById('btn-empty-go-groups');
+    if (btn) btn.addEventListener('click', () => setActiveTab('groups'));
+    return;
+  }
+
+  container.innerHTML = '';
+  items.forEach((prayer) => {
+    container.appendChild(createPrayerCardElement(prayer, true));
+  });
+}
+
+function renderGroupsView() {
+  const listView = document.getElementById('groups-list-view');
+  const detailView = document.getElementById('group-detail-view');
+
+  if (activeGroupId && !getGroupById(activeGroupId)) {
+    activeGroupId = null;
+  }
+
+  if (!activeGroupId) {
+    listView.classList.remove('hidden');
+    detailView.classList.add('hidden');
+    renderGroupsGrid();
+  } else {
+    listView.classList.add('hidden');
+    detailView.classList.remove('hidden');
+    renderGroupDetail(getGroupById(activeGroupId));
+  }
+}
+
+function renderGroupsGrid() {
+  const grid = document.getElementById('groups-grid');
+  if (state.groups.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <h3>Welcome to The Intercessor</h3>
+        <p>Create your first Prayer Group (such as Family, Church, or Health), or open Settings to import prayers from an Excel (.xlsx) or CSV file.</p>
+        <button class="btn btn-primary" id="btn-empty-new-group">+ Create First Group</button>
+      </div>
+    `;
+    const btn = document.getElementById('btn-empty-new-group');
+    if (btn) btn.addEventListener('click', () => openGroupModal(null));
+    return;
+  }
+
+  grid.innerHTML = '';
+  state.groups.forEach((group) => {
+    const groupPrayers = state.prayers.filter((p) => p.groupId === group.id);
+    const activeCount = groupPrayers.filter((p) => !p.isAnswered).length;
+    const answeredCount = groupPrayers.filter((p) => p.isAnswered).length;
+    const priorityCount = groupPrayers.filter((p) => !p.isAnswered && p.isPriority).length;
+
+    const card = document.createElement('div');
+    card.className = 'group-card';
+    card.innerHTML = `
+      <div class="group-card-top">
+        <h3 class="group-card-title">${escapeHtml(group.title)}</h3>
+        <div class="group-card-actions">
+          <button class="icon-btn icon-btn-sm" data-action="rename-group" title="Rename Group" aria-label="Rename Group">&#9998;</button>
+          <button class="icon-btn icon-btn-sm" data-action="delete-group" title="Delete Group" aria-label="Delete Group">&#128465;</button>
+        </div>
+      </div>
+      <div class="group-stats">
+        <span class="stat-pill">${activeCount} Active</span>
+        ${priorityCount > 0 ? `<span class="stat-pill priority">&#9733; ${priorityCount} Priority</span>` : ''}
+        <span class="stat-pill answered">${answeredCount} Answered</span>
+      </div>
+    `;
+
+    card.addEventListener('click', (e) => {
+      const actionBtn = e.target.closest('[data-action]');
+      if (actionBtn) {
+        e.stopPropagation();
+        const act = actionBtn.dataset.action;
+        if (act === 'rename-group') openGroupModal(group);
+        if (act === 'delete-group') confirmDeleteGroup(group);
+        return;
+      }
+      activeGroupId = group.id;
+      groupFilter = 'active';
+      renderGroupsView();
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+function renderGroupDetail(group) {
+  document.getElementById('active-group-title').textContent = group.title;
+
+  const allInGroup = state.prayers.filter((p) => p.groupId === group.id);
+  const activeList = allInGroup.filter((p) => !p.isAnswered);
+  const answeredList = allInGroup.filter((p) => p.isAnswered);
+
+  document.getElementById('count-filter-active').textContent = String(activeList.length);
+  document.getElementById('count-filter-answered').textContent = String(answeredList.length);
+  document.getElementById('count-filter-all').textContent = String(allInGroup.length);
+
+  document.querySelectorAll('.filter-pill').forEach((pill) => {
+    pill.classList.toggle('active', pill.dataset.filter === groupFilter);
+  });
+
+  let shown = allInGroup;
+  if (groupFilter === 'active') shown = activeList;
+  if (groupFilter === 'answered') shown = answeredList;
+
+  shown = [...shown].sort((a, b) => {
+    if (a.isAnswered !== b.isAnswered) return a.isAnswered ? 1 : -1;
+    if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
+    return a.dateCreated > b.dateCreated ? -1 : 1;
+  });
+
+  const listEl = document.getElementById('group-prayer-list');
+  if (shown.length === 0) {
+    const label =
+      groupFilter === 'answered'
+        ? 'No answered prayers in this group yet.'
+        : groupFilter === 'active'
+        ? 'No active prayers in this group yet.'
+        : 'No prayers in this group yet.';
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <h3>${escapeHtml(label)}</h3>
+        <p>Tap "+ Add Prayer" to write or dictate a prayer request.</p>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = '';
+  shown.forEach((prayer) => {
+    listEl.appendChild(createPrayerCardElement(prayer, false));
+  });
+}
+
+function createPrayerCardElement(prayer, showGroupChip) {
+  const group = getGroupById(prayer.groupId);
+  const showElapsed = state.settings.showElapsedCounter && !prayer.hideElapsed;
+  const elapsedText = formatElapsedLabel(prayer);
+  const addExpanded = expandedAdditional.has(prayer.id);
+  const ansExpanded = expandedAnswered.has(prayer.id);
+
+  const card = document.createElement('article');
+  card.className = 'prayer-card';
+  if (prayer.isAnswered) card.classList.add('is-answered');
+  else if (prayer.isPriority) card.classList.add('is-priority');
+
+  card.innerHTML = `
+    <div class="prayer-card-header">
+      <div class="prayer-title-block">
+        <div class="prayer-title-row">
+          <h3 class="prayer-title">${escapeHtml(prayer.title)}</h3>
+          ${showGroupChip && group ? `<span class="group-chip">${escapeHtml(group.title)}</span>` : ''}
+          ${prayer.isAnswered ? `<span class="answered-chip">Answered</span>` : ''}
+        </div>
+        <div class="prayer-meta">
+          <span>Created: ${escapeHtml(formatDisplayDate(prayer.dateCreated))}</span>
+          ${showElapsed ? `<span class="elapsed-badge ${prayer.isAnswered ? 'frozen' : ''}">${escapeHtml(elapsedText)}</span>` : ''}
+        </div>
+      </div>
+      ${
+        !prayer.isAnswered
+          ? `<button class="priority-star-btn ${prayer.isPriority ? 'active' : ''}" data-action="toggle-priority" title="${prayer.isPriority ? 'Remove from Priority' : 'Add to Priority'}" aria-label="Toggle Priority">${prayer.isPriority ? '&#9733;' : '&#9734;'}</button>`
+          : `<button class="btn btn-secondary btn-sm" data-action="reopen-prayer" title="Move back to Active">Reopen</button>`
+      }
+    </div>
+
+    <div class="prayer-request-box">
+      <div class="prayer-request-box-label">Prayer Request</div>
+      <p class="prayer-request-text ${prayer.text.trim() ? '' : 'empty'}">${prayer.text.trim() ? escapeHtml(prayer.text) : 'No prayer details entered yet. Tap Edit to write or dictate.'}</p>
+    </div>
+
+    <div class="prayer-actions">
+      <button class="btn btn-pray btn-sm" data-action="pray-now">Pray Now</button>
+      <button class="btn btn-secondary btn-sm" data-action="toggle-additional">
+        Additional Requests <span class="count-pill">${prayer.additionalRequests.length}</span>
+      </button>
+      <button class="btn btn-secondary btn-sm" data-action="toggle-answered">
+        Answered Prayer <span class="count-pill">${prayer.answeredPrayers.length}</span>
+      </button>
+      <button class="btn btn-ghost btn-sm" data-action="edit-prayer">Edit</button>
+    </div>
+
+    <!-- Additional Requests Panel -->
+    <div class="sub-panel ${addExpanded ? '' : 'hidden'}" data-panel="additional">
+      <div class="sub-panel-header">
+        <h4>Additional Requests (${prayer.additionalRequests.length})</h4>
+        <button class="btn btn-primary btn-sm" data-action="add-additional">+ Add Request</button>
+      </div>
+      <div class="sub-list">
+        ${
+          prayer.additionalRequests.length === 0
+            ? `<p class="small-muted">No additional requests yet. Add follow-up prayers spawned from this request.</p>`
+            : prayer.additionalRequests
+                .map(
+                  (item) => `
+          <div class="sub-item" data-sub-id="${escapeHtml(item.id)}">
+            <div class="sub-item-top">
+              <span class="sub-item-date">${escapeHtml(formatDisplayDate(item.date))}</span>
+              <div class="sub-item-actions">
+                <button class="btn btn-secondary btn-sm" data-action="promote-additional" data-sub-id="${escapeHtml(item.id)}" title="Make this its own parent prayer">Promote to Parent</button>
+                <button class="btn btn-ghost btn-sm" data-action="edit-additional" data-sub-id="${escapeHtml(item.id)}">Edit</button>
+                <button class="btn btn-danger btn-sm" data-action="delete-additional" data-sub-id="${escapeHtml(item.id)}">Delete</button>
+              </div>
+            </div>
+            <p class="sub-item-text">${escapeHtml(item.text)}</p>
+          </div>
+        `
+                )
+                .join('')
+        }
+      </div>
+    </div>
+
+    <!-- Answered Prayers Panel -->
+    <div class="sub-panel ${ansExpanded ? '' : 'hidden'}" data-panel="answered">
+      <div class="sub-panel-header">
+        <h4>Answered Prayers (${prayer.answeredPrayers.length})</h4>
+        <button class="btn btn-primary btn-sm" data-action="add-answered">+ Log Answered Prayer</button>
+      </div>
+      <div class="sub-list">
+        ${
+          prayer.answeredPrayers.length === 0
+            ? `<p class="small-muted">No answers logged yet. Tap "+ Log Answered Prayer" to record how God answered.</p>`
+            : prayer.answeredPrayers
+                .map(
+                  (ans) => `
+          <div class="sub-item answered-item" data-ans-id="${escapeHtml(ans.id)}">
+            <div class="sub-item-top">
+              <div>
+                <div class="sub-item-title">${escapeHtml(ans.title)}</div>
+                <div class="sub-item-date">Answered: ${escapeHtml(formatDisplayDate(ans.dateAnswered))}</div>
+              </div>
+              <div class="sub-item-actions">
+                <button class="btn btn-ghost btn-sm" data-action="edit-answered" data-ans-id="${escapeHtml(ans.id)}">Edit</button>
+                <button class="btn btn-danger btn-sm" data-action="delete-answered" data-ans-id="${escapeHtml(ans.id)}">Delete</button>
+              </div>
+            </div>
+            ${ans.explanation ? `<p class="sub-item-text">${escapeHtml(ans.explanation)}</p>` : ''}
+          </div>
+        `
+                )
+                .join('')
+        }
+      </div>
+    </div>
+  `;
+
+  // Wire card actions
+  card.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'toggle-priority') {
+      prayer.isPriority = !prayer.isPriority;
+      saveState();
+      render();
+      showToast(prayer.isPriority ? 'Added to Priority list' : 'Removed from Priority list');
+    } else if (action === 'reopen-prayer') {
+      prayer.isAnswered = false;
+      prayer.answeredDate = '';
+      saveState();
+      render();
+      showToast('Prayer moved back to Active');
+    } else if (action === 'pray-now') {
+      openPrayNow(prayer);
+    } else if (action === 'edit-prayer') {
+      openPrayerModal(prayer);
+    } else if (action === 'toggle-additional') {
+      if (expandedAdditional.has(prayer.id)) expandedAdditional.delete(prayer.id);
+      else expandedAdditional.add(prayer.id);
+      render();
+    } else if (action === 'toggle-answered') {
+      if (expandedAnswered.has(prayer.id)) expandedAnswered.delete(prayer.id);
+      else expandedAnswered.add(prayer.id);
+      render();
+    } else if (action === 'add-additional') {
+      openAdditionalModal(prayer.id, null);
+    } else if (action === 'edit-additional') {
+      const sub = prayer.additionalRequests.find((a) => a.id === btn.dataset.subId);
+      if (sub) openAdditionalModal(prayer.id, sub);
+    } else if (action === 'delete-additional') {
+      if (confirm('Delete this additional request?')) {
+        prayer.additionalRequests = prayer.additionalRequests.filter((a) => a.id !== btn.dataset.subId);
+        saveState();
+        render();
+        showToast('Additional request deleted');
+      }
+    } else if (action === 'promote-additional') {
+      const sub = prayer.additionalRequests.find((a) => a.id === btn.dataset.subId);
+      if (sub) openPromoteModal(prayer, sub);
+    } else if (action === 'add-answered') {
+      openAnsweredModal(prayer, null);
+    } else if (action === 'edit-answered') {
+      const ans = prayer.answeredPrayers.find((a) => a.id === btn.dataset.ansId);
+      if (ans) openAnsweredModal(prayer, ans);
+    } else if (action === 'delete-answered') {
+      if (confirm('Delete this answered prayer record?')) {
+        prayer.answeredPrayers = prayer.answeredPrayers.filter((a) => a.id !== btn.dataset.ansId);
+        saveState();
+        render();
+        showToast('Answered record deleted');
+      }
+    }
+  });
+
+  return card;
+}
+
+// ==========================================================================
+// Pray Now Full-Screen Mode
+// ==========================================================================
+
+function openPrayNow(prayer) {
+  savedScrollY = window.scrollY;
+  const overlay = document.getElementById('pray-now-overlay');
+  const group = getGroupById(prayer.groupId);
+  const showElapsed = state.settings.showElapsedCounter && !prayer.hideElapsed;
+
+  document.getElementById('pray-now-title').textContent = prayer.title;
+
+  const metaParts = [];
+  if (group) metaParts.push(group.title);
+  metaParts.push(`Created ${formatDisplayDate(prayer.dateCreated)}`);
+  if (showElapsed) metaParts.push(formatElapsedLabel(prayer));
+  document.getElementById('pray-now-submeta').textContent = metaParts.join('  •  ');
+
+  const textEl = document.getElementById('pray-now-text');
+  textEl.textContent = prayer.text.trim() ? prayer.text : '(No prayer text entered yet)';
+
+  const addWrap = document.getElementById('pray-now-additional-wrap');
+  const addList = document.getElementById('pray-now-additional-list');
+  if (prayer.additionalRequests.length > 0) {
+    addWrap.classList.remove('hidden');
+    addList.innerHTML = prayer.additionalRequests
+      .map(
+        (item) => `<li><span class="pray-now-add-date">${escapeHtml(formatDisplayDate(item.date))}:</span>${escapeHtml(item.text)}</li>`
+      )
+      .join('');
+  } else {
+    addWrap.classList.add('hidden');
+    addList.innerHTML = '';
+  }
+
+  applyPrayFontSize();
+  document.getElementById('pray-now-body').scrollTop = 0;
+  overlay.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closePrayNow() {
+  document.getElementById('pray-now-overlay').classList.add('hidden');
+  document.body.style.overflow = '';
+  window.scrollTo({ top: savedScrollY, behavior: 'instant' });
+}
+
+function applyPrayFontSize() {
+  const size = Math.min(34, Math.max(13, Number(state.settings.prayFontSize) || 19));
+  state.settings.prayFontSize = size;
+  document.getElementById('pray-now-text').style.fontSize = `${size}px`;
+  document.getElementById('pray-now-additional-list').style.fontSize = `${Math.max(13, size - 2)}px`;
+}
+
+// ==========================================================================
+// Modals: Group, Prayer, Additional, Promote, Answered
+// ==========================================================================
+
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function closeModal(id) {
+  stopDictation();
+  document.getElementById(id).classList.add('hidden');
+}
+
+function openGroupModal(group) {
+  document.getElementById('modal-group-heading').textContent = group ? 'Rename Prayer Group' : 'New Prayer Group';
+  document.getElementById('group-edit-id').value = group ? group.id : '';
+  const input = document.getElementById('group-title-input');
+  input.value = group ? group.title : '';
+  openModal('modal-group');
+  setTimeout(() => input.focus(), 50);
+}
+
+function confirmDeleteGroup(group) {
+  const count = state.prayers.filter((p) => p.groupId === group.id).length;
+  const msg =
+    count > 0
+      ? `Delete "${group.title}" and all ${count} prayer(s) inside it? This cannot be undone.`
+      : `Delete the group "${group.title}"?`;
+  if (!confirm(msg)) return;
+  state.groups = state.groups.filter((g) => g.id !== group.id);
+  state.prayers = state.prayers.filter((p) => p.groupId !== group.id);
+  if (activeGroupId === group.id) activeGroupId = null;
+  saveState();
+  render();
+  showToast('Group deleted');
+}
+
+function openPrayerModal(prayer, defaultGroupId = null, defaultPriority = false) {
+  if (state.groups.length === 0) {
+    showToast('Create a Group first before adding a prayer.');
+    openGroupModal(null);
+    return;
+  }
+
+  const select = document.getElementById('prayer-group-select');
+  select.innerHTML = state.groups
+    .map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.title)}</option>`)
+    .join('');
+
+  const isEdit = Boolean(prayer);
+  document.getElementById('modal-prayer-heading').textContent = isEdit ? 'Edit Prayer Request' : 'New Prayer Request';
+  document.getElementById('prayer-edit-id').value = isEdit ? prayer.id : '';
+  select.value = isEdit ? prayer.groupId : defaultGroupId || activeGroupId || state.groups[0].id;
+  document.getElementById('prayer-date-input').value = isEdit ? prayer.dateCreated : todayStr();
+  document.getElementById('prayer-title-input').value = isEdit ? prayer.title : '';
+  document.getElementById('prayer-text-input').value = isEdit ? prayer.text : '';
+  document.getElementById('prayer-priority-check').checked = isEdit ? prayer.isPriority : defaultPriority;
+  document.getElementById('prayer-hide-elapsed-check').checked = isEdit ? prayer.hideElapsed : false;
+
+  const delBtn = document.getElementById('btn-delete-prayer-in-modal');
+  delBtn.classList.toggle('hidden', !isEdit);
+
+  openModal('modal-prayer');
+  setTimeout(() => document.getElementById('prayer-title-input').focus(), 50);
+}
+
+function openAdditionalModal(prayerId, item) {
+  const isEdit = Boolean(item);
+  document.getElementById('modal-additional-heading').textContent = isEdit ? 'Edit Additional Request' : 'Add Additional Request';
+  document.getElementById('additional-prayer-id').value = prayerId;
+  document.getElementById('additional-edit-id').value = isEdit ? item.id : '';
+  document.getElementById('additional-date-input').value = isEdit ? item.date : todayStr();
+  document.getElementById('additional-text-input').value = isEdit ? item.text : '';
+  openModal('modal-additional');
+  setTimeout(() => document.getElementById('additional-text-input').focus(), 50);
+}
+
+function openPromoteModal(parentPrayer, subItem) {
+  document.getElementById('promote-prayer-id').value = parentPrayer.id;
+  document.getElementById('promote-additional-id').value = subItem.id;
+  const snippet = subItem.text.trim().split(/\r?\n/)[0].slice(0, 50);
+  document.getElementById('promote-title-input').value = snippet || 'Promoted Prayer Request';
+  document.getElementById('promote-date-input').value = subItem.date || todayStr();
+  document.getElementById('promote-text-input').value = subItem.text;
+  document.getElementById('promote-priority-check').checked = false;
+  openModal('modal-promote');
+  setTimeout(() => document.getElementById('promote-title-input').select(), 50);
+}
+
+function openAnsweredModal(prayer, ansItem) {
+  const isEdit = Boolean(ansItem);
+  document.getElementById('modal-answered-heading').textContent = isEdit ? 'Edit Answered Prayer' : 'Log Answered Prayer';
+  document.getElementById('answered-prayer-id').value = prayer.id;
+  document.getElementById('answered-edit-id').value = isEdit ? ansItem.id : '';
+  document.getElementById('answered-title-input').value = isEdit ? ansItem.title : prayer.title;
+  document.getElementById('answered-date-input').value = isEdit ? ansItem.dateAnswered : todayStr();
+  document.getElementById('answered-explanation-input').value = isEdit ? ansItem.explanation : '';
+
+  const notice = document.getElementById('answered-subprayers-notice');
+  notice.classList.toggle('hidden', isEdit || prayer.additionalRequests.length === 0);
+
+  const markWrap = document.getElementById('answered-mark-parent-wrap');
+  markWrap.classList.toggle('hidden', isEdit);
+  document.getElementById('answered-mark-parent-check').checked = true;
+
+  openModal('modal-answered');
+  setTimeout(() => document.getElementById('answered-explanation-input').focus(), 50);
+}
+
+// ==========================================================================
+// Voice Dictation (Web Speech API)
+// ==========================================================================
+
+function toggleDictation(targetId, btnEl) {
+  if (activeRecognition && activeMicTargetId === targetId) {
+    stopDictation();
+    return;
+  }
+  stopDictation();
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const statusEl = document.getElementById(`mic-status-${targetId}`);
+
+  if (!SpeechRecognition) {
+    if (statusEl) {
+      statusEl.textContent = 'Web microphone is unavailable in this view. Tap the text box and use your device keyboard microphone to dictate.';
+      statusEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  const textarea = document.getElementById(targetId);
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  const baseText = textarea.value;
+  let finalTranscript = '';
+
+  activeRecognition = recognition;
+  activeMicTargetId = targetId;
+  btnEl.classList.add('listening');
+  btnEl.querySelector('.mic-label').textContent = 'Stop';
+  if (statusEl) {
+    statusEl.textContent = 'Listening... speak your prayer request, then tap Stop.';
+    statusEl.classList.remove('hidden');
+  }
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const piece = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        finalTranscript += piece;
+      } else {
+        interim += piece;
+      }
+    }
+    const spacer = baseText && !baseText.endsWith(' ') && !baseText.endsWith('\n') ? ' ' : '';
+    textarea.value = baseText + spacer + (finalTranscript + interim).trimStart();
+  };
+
+  recognition.onerror = (event) => {
+    if (statusEl) {
+      statusEl.textContent =
+        event.error === 'not-allowed'
+          ? 'Microphone permission was denied. You can also use your keyboard microphone.'
+          : 'Dictation paused. Tap Dictate again or use your keyboard microphone.';
+      statusEl.classList.remove('hidden');
+    }
+    stopDictation(false);
+  };
+
+  recognition.onend = () => {
+    stopDictation(false);
+  };
+
+  try {
+    recognition.start();
+  } catch (err) {
+    stopDictation();
+  }
+}
+
+function stopDictation(hideStatus = true) {
+  if (activeRecognition) {
+    try {
+      activeRecognition.onend = null;
+      activeRecognition.stop();
+    } catch (_) {}
+  }
+  if (activeMicTargetId) {
+    const btn = document.querySelector(`[data-mic-target="${activeMicTargetId}"]`);
+    if (btn) {
+      btn.classList.remove('listening');
+      const lbl = btn.querySelector('.mic-label');
+      if (lbl) lbl.textContent = 'Dictate';
+    }
+    if (hideStatus) {
+      const statusEl = document.getElementById(`mic-status-${activeMicTargetId}`);
+      if (statusEl) statusEl.classList.add('hidden');
+    }
+  }
+  activeRecognition = null;
+  activeMicTargetId = null;
+}
+
+// ==========================================================================
+// Settings, Themes & Animated Seasonal Canvas
+// ==========================================================================
+
+function applyThemeAndSettings() {
+  const themeObj = THEMES.find((t) => t.id === state.settings.theme) || THEMES[5];
+  document.body.setAttribute('data-theme', themeObj.id);
+  const metaTheme = document.getElementById('meta-theme-color');
+  if (metaTheme) metaTheme.setAttribute('content', themeObj.themeColor);
+
+  document.getElementById('setting-motion').checked = Boolean(state.settings.motionEnabled);
+  document.getElementById('setting-show-elapsed').checked = Boolean(state.settings.showElapsedCounter);
+
+  renderThemeSwatches();
+  BgAnimator.configure(themeObj.id, Boolean(state.settings.motionEnabled));
+}
+
+function renderThemeSwatches() {
+  const grid = document.getElementById('theme-grid');
+  grid.innerHTML = '';
+  THEMES.forEach((t) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'theme-swatch' + (state.settings.theme === t.id ? ' active' : '');
+    btn.innerHTML = `
+      <span class="swatch-preview" style="background: ${t.swatch};"></span>
+      <span>${escapeHtml(t.name)}</span>
+    `;
+    btn.addEventListener('click', () => {
+      state.settings.theme = t.id;
+      saveState();
+      applyThemeAndSettings();
+    });
+    grid.appendChild(btn);
+  });
+}
+
+// Lightweight 60fps Canvas Background Animator
+const BgAnimator = (() => {
+  const canvas = document.getElementById('bg-canvas');
+  const ctx = canvas.getContext('2d');
+  let rafId = null;
+  let particles = [];
+  let currentTheme = 'morning-sunrise';
+  let enabled = true;
+  let width = 0;
+  let height = 0;
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  }
+
+  window.addEventListener('resize', () => {
+    resize();
+    if (enabled) initParticles();
+  });
+
+  function initParticles() {
+    particles = [];
+    if (currentTheme === 'classic-parchment') return;
+
+    const count =
+      currentTheme === 'starry-night'
+        ? 75
+        : currentTheme === 'summer-sky'
+        ? 7
+        : currentTheme === 'autumn-leaves'
+        ? 26
+        : currentTheme === 'christmas'
+        ? 55
+        : currentTheme === 'winter-snow'
+        ? 52
+        : currentTheme === 'spring-meadow'
+        ? 28
+        : 22;
+
+    const leafColors = ['#b91c1c', '#d97706', '#ea580c', '#eab308', '#9a3412'];
+    const christmasLightColors = ['#fde047', '#f87171', '#4ade80', '#fef08a'];
+
+    for (let i = 0; i < count; i++) {
+      if (currentTheme === 'christmas') {
+        const isLight = i < 16;
+        particles.push({
+          kind: isLight ? 'light' : 'snow',
+          x: Math.random() * width,
+          y: isLight ? Math.random() * (height * 0.45) : Math.random() * height,
+          r: isLight ? 2.5 + Math.random() * 2.5 : 1.5 + Math.random() * 3,
+          vy: isLight ? 0 : 0.45 + Math.random() * 0.85,
+          vx: isLight ? 0 : (Math.random() - 0.5) * 0.5,
+          phase: Math.random() * Math.PI * 2,
+          color: isLight ? christmasLightColors[i % christmasLightColors.length] : '#ffffff'
+        });
+      } else if (currentTheme === 'autumn-leaves') {
+        particles.push({
+          kind: 'leaf',
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: 8 + Math.random() * 10,
+          vy: 0.65 + Math.random() * 1.0,
+          vx: (Math.random() - 0.4) * 0.8,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.03,
+          sway: Math.random() * Math.PI * 2,
+          color: leafColors[i % leafColors.length]
+        });
+      } else if (currentTheme === 'winter-snow') {
+        particles.push({
+          kind: 'snow',
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 1.5 + Math.random() * 3.2,
+          vy: 0.5 + Math.random() * 0.9,
+          vx: (Math.random() - 0.5) * 0.6,
+          phase: Math.random() * Math.PI * 2
+        });
+      } else if (currentTheme === 'spring-meadow') {
+        particles.push({
+          kind: 'petal',
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: 5 + Math.random() * 6,
+          vy: 0.45 + Math.random() * 0.7,
+          vx: 0.3 + Math.random() * 0.5,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.025,
+          color: i % 2 === 0 ? 'rgba(255, 228, 238, 0.85)' : 'rgba(255, 255, 255, 0.82)'
+        });
+      } else if (currentTheme === 'summer-sky') {
+        particles.push({
+          kind: 'cloud',
+          x: Math.random() * width,
+          y: 40 + Math.random() * (height * 0.55),
+          w: 110 + Math.random() * 110,
+          vx: 0.15 + Math.random() * 0.25,
+          alpha: 0.16 + Math.random() * 0.14
+        });
+      } else if (currentTheme === 'starry-night') {
+        particles.push({
+          kind: 'star',
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 0.8 + Math.random() * 1.8,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.015 + Math.random() * 0.025
+        });
+      } else {
+        // morning-sunrise gentle warm motes
+        particles.push({
+          kind: 'mote',
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 2 + Math.random() * 4,
+          vy: -(0.18 + Math.random() * 0.35),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+  }
+
+  function step() {
+    ctx.clearRect(0, 0, width, height);
+    for (const p of particles) {
+      if (p.kind === 'snow') {
+        p.phase += 0.015;
+        p.y += p.vy;
+        p.x += p.vx + Math.sin(p.phase) * 0.35;
+        if (p.y > height + 8) { p.y = -8; p.x = Math.random() * width; }
+        if (p.x > width + 8) p.x = -8;
+        if (p.x < -8) p.x = width + 8;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'light') {
+        p.phase += 0.03;
+        const alpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(p.phase));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'leaf') {
+        p.sway += 0.02;
+        p.angle += p.spin;
+        p.y += p.vy;
+        p.x += p.vx + Math.sin(p.sway) * 0.75;
+        if (p.y > height + 20) { p.y = -20; p.x = Math.random() * width; }
+        if (p.x > width + 20) p.x = -20;
+        if (p.x < -20) p.x = width + 20;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = 0.82;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60, 20, 5, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-p.size, 0);
+        ctx.lineTo(p.size, 0);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'petal') {
+        p.angle += p.spin;
+        p.y += p.vy;
+        p.x += p.vx + Math.sin(p.angle) * 0.4;
+        if (p.y > height + 15) { p.y = -15; p.x = Math.random() * width; }
+        if (p.x > width + 15) p.x = -15;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size, p.size * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'cloud') {
+        p.x += p.vx;
+        if (p.x - p.w > width) p.x = -p.w;
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.w * 0.25, 0, Math.PI * 2);
+        ctx.arc(p.x + p.w * 0.22, p.y - p.w * 0.08, p.w * 0.3, 0, Math.PI * 2);
+        ctx.arc(p.x + p.w * 0.48, p.y, p.w * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'star') {
+        p.phase += p.speed;
+        const alpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(p.phase));
+        ctx.fillStyle = `rgba(240, 246, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.kind === 'mote') {
+        p.phase += 0.015;
+        p.y += p.vy;
+        p.x += Math.sin(p.phase) * 0.25;
+        if (p.y < -12) { p.y = height + 12; p.x = Math.random() * width; }
+        ctx.fillStyle = 'rgba(255, 248, 225, 0.38)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    rafId = requestAnimationFrame(step);
+  }
+
+  function configure(themeId, isEnabled) {
+    currentTheme = themeId;
+    enabled = isEnabled;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    resize();
+    ctx.clearRect(0, 0, width, height);
+    if (!enabled || themeId === 'classic-parchment') return;
+    initParticles();
+    rafId = requestAnimationFrame(step);
+  }
+
+  return { configure };
+})();
+
+// ==========================================================================
+// 100% Offline Spreadsheet Importer (.csv and .xlsx) + JSON/CSV Export
+// ==========================================================================
+
+function parseCsvText(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r' && next === '\n') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+        i++;
+      } else if (ch === '\n' || ch === '\r') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => String(cell).trim() !== ''));
+}
+
+// Pure-JS offline XLSX reader using native browser DecompressionStream('deflate-raw')
+async function parseXlsxBuffer(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const view = new DataView(arrayBuffer);
+
+  // Locate End of Central Directory (EOCD)
+  let eocdOffset = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) throw new Error('Invalid .xlsx archive.');
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  const entries = new Map();
+  const decoder = new TextDecoder('utf-8');
+
+  let ptr = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localHeaderOffset = view.getUint32(ptr + 42, true);
+    const name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    entries.set(name, { method, compSize, localHeaderOffset });
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+
+  async function readEntryText(name) {
+    const entry = entries.get(name);
+    if (!entry) return null;
+    const lh = entry.localHeaderOffset;
+    const fnLen = view.getUint16(lh + 26, true);
+    const exLen = view.getUint16(lh + 28, true);
+    const dataStart = lh + 30 + fnLen + exLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + entry.compSize);
+
+    if (entry.method === 0) {
+      return decoder.decode(rawSlice);
+    }
+    if (entry.method === 8) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('This browser does not support offline .xlsx decompression. Please save as .csv and import.');
+      }
+      const ds = new DecompressionStream('deflate-raw');
+      const stream = new Blob([rawSlice]).stream().pipeThrough(ds);
+      const outBuf = await new Response(stream).arrayBuffer();
+      return decoder.decode(outBuf);
+    }
+    throw new Error('Unsupported zip compression method in .xlsx.');
+  }
+
+  const domParser = new DOMParser();
+
+  // Shared Strings
+  const sharedStrings = [];
+  const ssXml = await readEntryText('xl/sharedStrings.xml');
+  if (ssXml) {
+    const doc = domParser.parseFromString(ssXml, 'application/xml');
+    const sis = doc.getElementsByTagName('si');
+    for (let i = 0; i < sis.length; i++) {
+      const ts = sis[i].getElementsByTagName('t');
+      let txt = '';
+      for (let j = 0; j < ts.length; j++) txt += ts[j].textContent || '';
+      sharedStrings.push(txt);
+    }
+  }
+
+  // Workbook sheet names & relationships
+  const wbXml = await readEntryText('xl/workbook.xml');
+  const relsXml = await readEntryText('xl/_rels/workbook.xml.rels');
+  const relMap = new Map();
+  if (relsXml) {
+    const rDoc = domParser.parseFromString(relsXml, 'application/xml');
+    const rels = rDoc.getElementsByTagName('Relationship');
+    for (let i = 0; i < rels.length; i++) {
+      const id = rels[i].getAttribute('Id');
+      const target = rels[i].getAttribute('Target') || '';
+      relMap.set(id, target.startsWith('/') ? target.slice(1) : target.startsWith('xl/') ? target : `xl/${target}`);
+    }
+  }
+
+  const sheets = [];
+  if (wbXml) {
+    const wbDoc = domParser.parseFromString(wbXml, 'application/xml');
+    const sheetEls = wbDoc.getElementsByTagName('sheet');
+    for (let i = 0; i < sheetEls.length; i++) {
+      const sName = sheetEls[i].getAttribute('name') || `Sheet ${i + 1}`;
+      const rId = sheetEls[i].getAttribute('r:id') || sheetEls[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      const path = relMap.get(rId) || `xl/worksheets/sheet${i + 1}.xml`;
+      sheets.push({ name: sName, path });
+    }
+  }
+
+  function colLettersToIndex(ref) {
+    const match = /^([A-Z]+)/i.exec(ref || '');
+    if (!match) return -1;
+    const letters = match[1].toUpperCase();
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+      idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  }
+
+  const resultSheets = [];
+  for (const sheet of sheets) {
+    const xml = await readEntryText(sheet.path);
+    if (!xml) continue;
+    const doc = domParser.parseFromString(xml, 'application/xml');
+    const rowEls = doc.getElementsByTagName('row');
+    const rows = [];
+    for (let r = 0; r < rowEls.length; r++) {
+      const cells = rowEls[r].getElementsByTagName('c');
+      const rowArr = [];
+      for (let c = 0; c < cells.length; c++) {
+        const cell = cells[c];
+        const colIdx = colLettersToIndex(cell.getAttribute('r'));
+        const type = cell.getAttribute('t');
+        let val = '';
+        if (type === 's') {
+          const v = cell.getElementsByTagName('v')[0];
+          const idx = v ? Number(v.textContent) : -1;
+          val = sharedStrings[idx] ?? '';
+        } else if (type === 'inlineStr') {
+          const ts = cell.getElementsByTagName('t');
+          for (let j = 0; j < ts.length; j++) val += ts[j].textContent || '';
+        } else {
+          const v = cell.getElementsByTagName('v')[0];
+          val = v ? v.textContent || '' : '';
+        }
+        if (colIdx >= 0) {
+          while (rowArr.length < colIdx) rowArr.push('');
+          rowArr[colIdx] = val;
+        } else {
+          rowArr.push(val);
+        }
+      }
+      if (rowArr.some((x) => String(x).trim() !== '')) rows.push(rowArr);
+    }
+    resultSheets.push({ name: sheet.name, rows });
+  }
+  return resultSheets;
+}
+
+function normalizeImportedDate(val) {
+  const s = String(val ?? '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+  // Excel serial date number (e.g., 45650)
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const serial = Math.floor(Number(s));
+    const utcDays = serial - 25569;
+    const dt = new Date(utcDays * 86400000);
+    if (!isNaN(dt.getTime())) {
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dt.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+
+  // Standard M/D/YYYY or parseable date string
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return '';
+}
+
+function parseBool(val) {
+  const s = String(val ?? '').trim().toLowerCase();
+  return ['yes', 'true', '1', 'y', 'priority', 'high', 'x', '*'].includes(s);
+}
+
+function buildImportDataset(sheets) {
+  const groupMap = new Map();
+  const prayers = [];
+  let totalAdditional = 0;
+  let totalAnswered = 0;
+
+  function ensureGroup(name) {
+    const clean = String(name || 'General').trim() || 'General';
+    const key = clean.toLowerCase();
+    if (!groupMap.has(key)) {
+      groupMap.set(key, { id: uid(), title: clean, createdAt: todayStr() });
+    }
+    return groupMap.get(key);
+  }
+
+  for (const sheet of sheets) {
+    if (!sheet.rows || sheet.rows.length < 2) continue;
+    const headers = sheet.rows[0].map((h) => String(h || '').trim().toLowerCase());
+
+    const findCol = (aliases) => headers.findIndex((h) => aliases.some((a) => h === a || h.includes(a)));
+
+    const idxGroup = findCol(['group', 'category']);
+    const idxTitle = findCol(['title', 'prayer title', 'subject', 'name']);
+    const idxDate = findCol(['date created', 'created', 'date']);
+    const idxRequest = findCol(['prayer request', 'request', 'details', 'description', 'prayer']);
+    const idxPriority = findCol(['priority', 'high priority', 'important', 'star']);
+    const idxAdditional = findCol(['additional requests', 'additional', 'follow-up', 'sub-prayers']);
+    const idxAnsTitle = findCol(['answered title', 'answer title']);
+    const idxAnsDate = findCol(['date answered', 'answered date']);
+    const idxAnsExp = findCol(['answer explanation', 'answered explanation', 'answer', 'explanation']);
+
+    for (let r = 1; r < sheet.rows.length; r++) {
+      const row = sheet.rows[r];
+      const getVal = (idx) => (idx >= 0 && idx < row.length ? String(row[idx] ?? '').trim() : '');
+
+      const title = getVal(idxTitle);
+      const text = getVal(idxRequest);
+      if (!title && !text) continue;
+
+      const groupName = getVal(idxGroup) || sheet.name || 'General';
+      const group = ensureGroup(groupName);
+
+      const dateCreated = normalizeImportedDate(getVal(idxDate)) || todayStr();
+      const isPriority = parseBool(getVal(idxPriority));
+
+      const additionalRequests = [];
+      const rawAdd = getVal(idxAdditional);
+      if (rawAdd) {
+        rawAdd
+          .split(/\s*[;|]\s*|\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((line) => {
+            additionalRequests.push({ id: uid(), date: dateCreated, text: line });
+            totalAdditional++;
+          });
+      }
+
+      const answeredPrayers = [];
+      const ansTitle = getVal(idxAnsTitle);
+      const ansDate = normalizeImportedDate(getVal(idxAnsDate));
+      const ansExp = getVal(idxAnsExp);
+      let isAnswered = false;
+      let answeredDate = '';
+
+      if (ansTitle || ansDate || ansExp) {
+        isAnswered = true;
+        answeredDate = ansDate || todayStr();
+        answeredPrayers.push({
+          id: uid(),
+          title: ansTitle || title || 'Answered Prayer',
+          dateAnswered: answeredDate,
+          explanation: ansExp
+        });
+        totalAnswered++;
+      }
+
+      prayers.push({
+        id: uid(),
+        groupId: group.id,
+        title: title || text.slice(0, 50),
+        dateCreated,
+        text,
+        isPriority: isAnswered ? false : isPriority,
+        hideElapsed: false,
+        isAnswered,
+        answeredDate,
+        additionalRequests,
+        answeredPrayers
+      });
+    }
+  }
+
+  return {
+    groups: Array.from(groupMap.values()),
+    prayers,
+    stats: {
+      groups: groupMap.size,
+      prayers: prayers.length,
+      additional: totalAdditional,
+      answered: totalAnswered
+    }
+  };
+}
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function exportCsv() {
+  const headers = [
+    'Group',
+    'Title',
+    'Date Created',
+    'Prayer Request',
+    'Priority',
+    'Additional Requests',
+    'Answered Title',
+    'Date Answered',
+    'Answer Explanation'
+  ];
+  const lines = [headers.map(csvCell).join(',')];
+
+  state.prayers.forEach((p) => {
+    const g = getGroupById(p.groupId);
+    const addStr = p.additionalRequests.map((a) => a.text).join(' | ');
+    const ans = p.answeredPrayers[0] || null;
+    lines.push(
+      [
+        g ? g.title : 'General',
+        p.title,
+        p.dateCreated,
+        p.text,
+        p.isPriority ? 'Yes' : 'No',
+        addStr,
+        ans ? ans.title : '',
+        ans ? ans.dateAnswered : '',
+        ans ? ans.explanation : ''
+      ]
+        .map(csvCell)
+        .join(',')
+    );
+  });
+
+  downloadFile(`The-Intercessor-Prayers-${todayStr()}.csv`, lines.join('\r\n'), 'text/csv;charset=utf-8');
+  showToast('CSV exported');
+}
+
+function downloadSampleTemplate() {
+  const headers = [
+    'Group',
+    'Title',
+    'Date Created',
+    'Prayer Request',
+    'Priority',
+    'Additional Requests',
+    'Answered Title',
+    'Date Answered',
+    'Answer Explanation'
+  ];
+  const sampleRows = [
+    [
+      'Family',
+      'Wisdom for upcoming decision',
+      todayStr(),
+      'Praying for peace, clarity, and direction for our family this month.',
+      'Yes',
+      'Peace of mind during meetings | Safe travels next week',
+      '',
+      '',
+      ''
+    ],
+    [
+      'Church',
+      'Sunday outreach event',
+      todayStr(),
+      'Praying for great weather and open hearts for everyone attending.',
+      'No',
+      '',
+      'Sunday outreach event',
+      todayStr(),
+      'Clear skies and a wonderful turnout from the neighborhood.'
+    ]
+  ];
+  const csv = [headers, ...sampleRows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  downloadFile('The-Intercessor-Template.csv', csv, 'text/csv;charset=utf-8');
+  showToast('Sample template downloaded');
+}
+
+// ==========================================================================
+// Service Worker & Update Check
+// ==========================================================================
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then((reg) => {
+      swRegistration = reg;
+      if (reg.waiting) showUpdateBanner();
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner();
+          }
+        });
+      });
+    })
+    .catch((err) => console.warn('SW registration skipped:', err));
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    window.location.reload();
+  });
+}
+
+function showUpdateBanner() {
+  document.getElementById('update-banner').classList.remove('hidden');
+}
+
+async function checkForUpdates() {
+  const statusEl = document.getElementById('update-check-status');
+  statusEl.textContent = 'Checking for updates...';
+  try {
+    if (swRegistration) {
+      await swRegistration.update();
+    }
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Number(data.version) > APP_VERSION) {
+        statusEl.textContent = `Version ${data.version} is available!`;
+        showUpdateBanner();
+        return;
+      }
+    }
+    if (swRegistration && swRegistration.waiting) {
+      statusEl.textContent = 'A new update is ready to install.';
+      showUpdateBanner();
+    } else {
+      statusEl.textContent = `You are up to date (v${APP_VERSION}).`;
+    }
+  } catch (err) {
+    statusEl.textContent = `Offline or unable to reach server (currently on v${APP_VERSION}).`;
+  }
+}
+
+// ==========================================================================
+// Event Wiring & Bootstrap
+// ==========================================================================
+
+function initEventListeners() {
+  // Primary Tabs
+  document.getElementById('tab-priority').addEventListener('click', () => setActiveTab('priority'));
+  document.getElementById('tab-groups').addEventListener('click', () => setActiveTab('groups'));
+
+  // Group buttons
+  document.getElementById('btn-new-group').addEventListener('click', () => openGroupModal(null));
+  document.getElementById('btn-back-groups').addEventListener('click', () => {
+    activeGroupId = null;
+    renderGroupsView();
+  });
+  document.getElementById('btn-rename-active-group').addEventListener('click', () => {
+    const g = getGroupById(activeGroupId);
+    if (g) openGroupModal(g);
+  });
+  document.getElementById('btn-add-prayer').addEventListener('click', () => {
+    openPrayerModal(null, activeGroupId, false);
+  });
+  document.getElementById('btn-priority-add-prayer').addEventListener('click', () => {
+    openPrayerModal(null, null, true);
+  });
+
+  // Group Filter pills
+  document.querySelectorAll('.filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      groupFilter = pill.dataset.filter;
+      renderGroupsView();
+    });
+  });
+
+  // Pray Now controls
+  document.getElementById('btn-pray-done').addEventListener('click', closePrayNow);
+  document.getElementById('btn-font-dec').addEventListener('click', () => {
+    state.settings.prayFontSize = Math.max(13, (state.settings.prayFontSize || 19) - 2);
+    saveState();
+    applyPrayFontSize();
+  });
+  document.getElementById('btn-font-inc').addEventListener('click', () => {
+    state.settings.prayFontSize = Math.min(34, (state.settings.prayFontSize || 19) + 2);
+    saveState();
+    applyPrayFontSize();
+  });
+
+  // Modal close buttons & backdrop clicks
+  document.querySelectorAll('[data-close]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeModal(backdrop.id);
+    });
+  });
+
+  // Escape key closes Pray Now or open modals
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!document.getElementById('pray-now-overlay').classList.contains('hidden')) {
+      closePrayNow();
+      return;
+    }
+    document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
+  });
+
+  // Voice Dictation buttons
+  document.querySelectorAll('[data-mic-target]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleDictation(btn.dataset.micTarget, btn));
+  });
+
+  // Form: Group
+  document.getElementById('form-group').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('group-edit-id').value;
+    const title = document.getElementById('group-title-input').value.trim();
+    if (!title) return;
+
+    if (editId) {
+      const g = getGroupById(editId);
+      if (g) g.title = title;
+      showToast('Group renamed');
+    } else {
+      const newGroup = { id: uid(), title, createdAt: todayStr() };
+      state.groups.push(newGroup);
+      activeGroupId = newGroup.id;
+      showToast('Group created');
+    }
+    saveState();
+    closeModal('modal-group');
+    render();
+  });
+
+  // Form: Prayer
+  document.getElementById('form-prayer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('prayer-edit-id').value;
+    const groupId = document.getElementById('prayer-group-select').value;
+    const dateCreated = document.getElementById('prayer-date-input').value || todayStr();
+    const title = document.getElementById('prayer-title-input').value.trim();
+    const text = document.getElementById('prayer-text-input').value.trim();
+    const isPriority = document.getElementById('prayer-priority-check').checked;
+    const hideElapsed = document.getElementById('prayer-hide-elapsed-check').checked;
+    if (!title || !groupId) return;
+
+    if (editId) {
+      const p = getPrayerById(editId);
+      if (p) {
+        p.groupId = groupId;
+        p.dateCreated = dateCreated;
+        p.title = title;
+        p.text = text;
+        p.isPriority = p.isAnswered ? false : isPriority;
+        p.hideElapsed = hideElapsed;
+      }
+      showToast('Prayer updated');
+    } else {
+      state.prayers.push({
+        id: uid(),
+        groupId,
+        title,
+        dateCreated,
+        text,
+        isPriority,
+        hideElapsed,
+        isAnswered: false,
+        answeredDate: '',
+        additionalRequests: [],
+        answeredPrayers: []
+      });
+      showToast('Prayer added');
+    }
+    saveState();
+    closeModal('modal-prayer');
+    render();
+  });
+
+  document.getElementById('btn-delete-prayer-in-modal').addEventListener('click', () => {
+    const editId = document.getElementById('prayer-edit-id').value;
+    const p = getPrayerById(editId);
+    if (!p) return;
+    if (!confirm(`Delete "${p.title}" from both its Group and Priority list?`)) return;
+    state.prayers = state.prayers.filter((x) => x.id !== editId);
+    saveState();
+    closeModal('modal-prayer');
+    render();
+    showToast('Prayer deleted');
+  });
+
+  // Form: Additional Request
+  document.getElementById('form-additional').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prayerId = document.getElementById('additional-prayer-id').value;
+    const editId = document.getElementById('additional-edit-id').value;
+    const date = document.getElementById('additional-date-input').value || todayStr();
+    const text = document.getElementById('additional-text-input').value.trim();
+    const prayer = getPrayerById(prayerId);
+    if (!prayer || !text) return;
+
+    if (editId) {
+      const sub = prayer.additionalRequests.find((a) => a.id === editId);
+      if (sub) {
+        sub.date = date;
+        sub.text = text;
+      }
+      showToast('Additional request updated');
+    } else {
+      prayer.additionalRequests.unshift({ id: uid(), date, text });
+      expandedAdditional.add(prayer.id);
+      showToast('Additional request added');
+    }
+    saveState();
+    closeModal('modal-additional');
+    render();
+  });
+
+  // Form: Promote Additional Request to Parent
+  document.getElementById('form-promote').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const parentId = document.getElementById('promote-prayer-id').value;
+    const subId = document.getElementById('promote-additional-id').value;
+    const title = document.getElementById('promote-title-input').value.trim();
+    const dateCreated = document.getElementById('promote-date-input').value || todayStr();
+    const text = document.getElementById('promote-text-input').value.trim();
+    const isPriority = document.getElementById('promote-priority-check').checked;
+    const parent = getPrayerById(parentId);
+    if (!parent || !title) return;
+
+    // Remove from child list and add as standalone parent in the same group
+    parent.additionalRequests = parent.additionalRequests.filter((a) => a.id !== subId);
+    state.prayers.push({
+      id: uid(),
+      groupId: parent.groupId,
+      title,
+      dateCreated,
+      text,
+      isPriority,
+      hideElapsed: false,
+      isAnswered: false,
+      answeredDate: '',
+      additionalRequests: [],
+      answeredPrayers: []
+    });
+
+    saveState();
+    closeModal('modal-promote');
+    render();
+    showToast('Promoted to standalone prayer');
+  });
+
+  // Form: Answered Prayer
+  document.getElementById('form-answered').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prayerId = document.getElementById('answered-prayer-id').value;
+    const editId = document.getElementById('answered-edit-id').value;
+    const title = document.getElementById('answered-title-input').value.trim();
+    const dateAnswered = document.getElementById('answered-date-input').value || todayStr();
+    const explanation = document.getElementById('answered-explanation-input').value.trim();
+    const markParent = document.getElementById('answered-mark-parent-check').checked;
+    const prayer = getPrayerById(prayerId);
+    if (!prayer || !title) return;
+
+    if (editId) {
+      const ans = prayer.answeredPrayers.find((a) => a.id === editId);
+      if (ans) {
+        ans.title = title;
+        ans.dateAnswered = dateAnswered;
+        ans.explanation = explanation;
+      }
+      if (prayer.isAnswered) prayer.answeredDate = dateAnswered;
+      showToast('Answered record updated');
+    } else {
+      prayer.answeredPrayers.unshift({ id: uid(), title, dateAnswered, explanation });
+      expandedAnswered.add(prayer.id);
+      if (markParent) {
+        prayer.isAnswered = true;
+        prayer.answeredDate = dateAnswered;
+        prayer.isPriority = false;
+      }
+      showToast('Answered prayer logged!');
+    }
+
+    saveState();
+    closeModal('modal-answered');
+    render();
+  });
+
+  // Settings Modal
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    applyThemeAndSettings();
+    openModal('modal-settings');
+  });
+
+  document.getElementById('setting-motion').addEventListener('change', (e) => {
+    state.settings.motionEnabled = e.target.checked;
+    saveState();
+    applyThemeAndSettings();
+  });
+
+  document.getElementById('setting-show-elapsed').addEventListener('change', (e) => {
+    state.settings.showElapsedCounter = e.target.checked;
+    saveState();
+    render();
+  });
+
+  // Spreadsheet Import (.xlsx / .csv)
+  document.getElementById('btn-download-template').addEventListener('click', downloadSampleTemplate);
+
+  document.getElementById('input-import-spreadsheet').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      let sheets = [];
+      if (file.name.toLowerCase().endsWith('.xlsx')) {
+        const buf = await file.arrayBuffer();
+        sheets = await parseXlsxBuffer(buf);
+      } else {
+        const txt = await file.text();
+        sheets = [{ name: 'Imported', rows: parseCsvText(txt) }];
+      }
+      const dataset = buildImportDataset(sheets);
+      if (dataset.prayers.length === 0) {
+        showToast('No prayer rows found in that file.');
+        return;
+      }
+      pendingImportData = dataset;
+      const s = dataset.stats;
+      document.getElementById('import-preview-summary').innerHTML = `
+        <strong>Ready to import from ${escapeHtml(file.name)}:</strong><br />
+        ${s.groups} group(s), ${s.prayers} prayer(s), ${s.additional} additional request(s), ${s.answered} answered record(s).
+      `;
+      document.getElementById('import-preview-box').classList.remove('hidden');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Could not read spreadsheet file.');
+    }
+  });
+
+  document.getElementById('btn-cancel-import').addEventListener('click', () => {
+    pendingImportData = null;
+    document.getElementById('import-preview-box').classList.add('hidden');
+  });
+
+  document.getElementById('btn-confirm-import').addEventListener('click', () => {
+    if (!pendingImportData) return;
+    const mode = document.querySelector('input[name="import-mode"]:checked').value;
+
+    if (mode === 'replace') {
+      state.groups = pendingImportData.groups;
+      state.prayers = pendingImportData.prayers;
+      activeGroupId = null;
+    } else {
+      // Merge groups by title (case-insensitive)
+      const existingByTitle = new Map(state.groups.map((g) => [g.title.trim().toLowerCase(), g]));
+      const idRemap = new Map();
+      pendingImportData.groups.forEach((g) => {
+        const key = g.title.trim().toLowerCase();
+        if (existingByTitle.has(key)) {
+          idRemap.set(g.id, existingByTitle.get(key).id);
+        } else {
+          state.groups.push(g);
+          existingByTitle.set(key, g);
+          idRemap.set(g.id, g.id);
+        }
+      });
+      pendingImportData.prayers.forEach((p) => {
+        p.groupId = idRemap.get(p.groupId) || p.groupId;
+        state.prayers.push(p);
+      });
+    }
+
+    const importedCount = pendingImportData.prayers.length;
+    pendingImportData = null;
+    document.getElementById('import-preview-box').classList.add('hidden');
+    saveState();
+    render();
+    showToast(`Imported ${importedCount} prayer(s)`);
+  });
+
+  // JSON Backup & Restore + CSV Export
+  document.getElementById('btn-export-json').addEventListener('click', () => {
+    downloadFile(
+      `The-Intercessor-Backup-${todayStr()}.json`,
+      JSON.stringify(state, null, 2),
+      'application/json;charset=utf-8'
+    );
+    showToast('JSON backup exported');
+  });
+
+  document.getElementById('input-restore-json').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!Array.isArray(parsed.groups) || !Array.isArray(parsed.prayers)) {
+        throw new Error('This file is not a valid The Intercessor backup.');
+      }
+      if (!confirm(`Restore ${parsed.groups.length} group(s) and ${parsed.prayers.length} prayer(s)? This replaces your current data.`)) {
+        return;
+      }
+      state = {
+        version: APP_VERSION,
+        groups: parsed.groups,
+        prayers: parsed.prayers.map(normalizePrayer),
+        settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
+      };
+      activeGroupId = null;
+      saveState();
+      applyThemeAndSettings();
+      render();
+      showToast('Backup restored');
+    } catch (err) {
+      showToast(err.message || 'Could not restore JSON backup.');
+    }
+  });
+
+  document.getElementById('btn-export-csv').addEventListener('click', exportCsv);
+
+  // Updates
+  document.getElementById('btn-check-updates').addEventListener('click', checkForUpdates);
+  document.getElementById('btn-apply-update').addEventListener('click', () => {
+    if (swRegistration && swRegistration.waiting) {
+      swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      window.location.reload();
+    }
+  });
+  document.getElementById('btn-dismiss-update').addEventListener('click', () => {
+    document.getElementById('update-banner').classList.add('hidden');
+  });
+}
+
+// ==========================================================================
+// Initialize App
+// ==========================================================================
+
+(function init() {
+  initEventListeners();
+  applyThemeAndSettings();
+
+  // Launch default: open Priority tab if active priority prayers exist; otherwise Groups
+  const hasPriority = state.prayers.some((p) => p.isPriority && !p.isAnswered);
+  setActiveTab(hasPriority ? 'priority' : 'groups');
+
+  registerServiceWorker();
+})();

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a2a4e" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Intercessor" />
+  <title>The Intercessor</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-theme="morning-sunrise">
+  <!-- Animated Background Layer -->
+  <div id="bg-layer" aria-hidden="true">
+    <canvas id="bg-canvas"></canvas>
+  </div>
+
+  <!-- Update Banner -->
+  <div id="update-banner" class="update-banner hidden" role="alert">
+    <span>A new version of The Intercessor is available.</span>
+    <div class="update-banner-actions">
+      <button id="btn-apply-update" class="btn btn-primary btn-sm">Update Now</button>
+      <button id="btn-dismiss-update" class="btn btn-ghost btn-sm" aria-label="Dismiss">&times;</button>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-shell" class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">&#10013;</span>
+        <div class="brand-text">
+          <h1>The Intercessor</h1>
+          <span class="version-pill">v1</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Tabs -->
+    <nav class="main-tabs" role="tablist" aria-label="Main Views">
+      <button id="tab-priority" class="tab-btn" role="tab" aria-selected="false">
+        <span class="tab-label">&#9733; Priority</span>
+        <span id="badge-priority" class="tab-badge">0</span>
+      </button>
+      <button id="tab-groups" class="tab-btn" role="tab" aria-selected="true">
+        <span class="tab-label">Groups</span>
+        <span id="badge-groups" class="tab-badge">0</span>
+      </button>
+    </nav>
+
+    <!-- Main View Container -->
+    <main id="main-content" class="main-content">
+      <!-- Priority Tab View -->
+      <section id="view-priority" class="view-section hidden" aria-label="Priority Prayers">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="section-title">Priority Prayers</h2>
+            <p class="section-subtitle">High-priority requests across all groups (synced live with their home group)</p>
+          </div>
+          <button id="btn-priority-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+        </div>
+        <div id="priority-list" class="prayer-list"></div>
+      </section>
+
+      <!-- Groups Tab View -->
+      <section id="view-groups" class="view-section" aria-label="Prayer Groups">
+        <!-- Groups Directory -->
+        <div id="groups-list-view">
+          <div class="section-toolbar">
+            <div>
+              <h2 class="section-title">Prayer Groups</h2>
+              <p class="section-subtitle">Organize your prayer requests into groups</p>
+            </div>
+            <button id="btn-new-group" class="btn btn-primary">+ New Group</button>
+          </div>
+          <div id="groups-grid" class="groups-grid"></div>
+        </div>
+
+        <!-- Single Group Detail -->
+        <div id="group-detail-view" class="hidden">
+          <div class="group-detail-header">
+            <button id="btn-back-groups" class="btn btn-secondary btn-sm">&larr; Groups</button>
+            <div class="group-detail-title-wrap">
+              <h2 id="active-group-title" class="section-title"></h2>
+              <button id="btn-rename-active-group" class="icon-btn icon-btn-sm" title="Rename Group" aria-label="Rename Group">&#9998;</button>
+            </div>
+            <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+          </div>
+
+          <div class="filter-bar" role="tablist" aria-label="Filter prayers">
+            <button class="filter-pill active" data-filter="active">Active (<span id="count-filter-active">0</span>)</button>
+            <button class="filter-pill" data-filter="answered">Answered (<span id="count-filter-answered">0</span>)</button>
+            <button class="filter-pill" data-filter="all">All (<span id="count-filter-all">0</span>)</button>
+          </div>
+
+          <div id="group-prayer-list" class="prayer-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Full-Screen Pray Now Overlay -->
+  <div id="pray-now-overlay" class="pray-now-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pray-now-title">
+    <div class="pray-now-topbar">
+      <div class="pray-now-meta">
+        <h2 id="pray-now-title" class="pray-now-title"></h2>
+        <div id="pray-now-submeta" class="pray-now-submeta"></div>
+      </div>
+      <div class="pray-now-font-controls" aria-label="Text size">
+        <button id="btn-font-dec" class="btn btn-secondary btn-sm" title="Decrease text size">A&minus;</button>
+        <button id="btn-font-inc" class="btn btn-secondary btn-sm" title="Increase text size">A+</button>
+      </div>
+    </div>
+
+    <div id="pray-now-body" class="pray-now-body">
+      <div id="pray-now-text" class="pray-now-text"></div>
+      <div id="pray-now-additional-wrap" class="pray-now-additional hidden">
+        <h3>Additional Requests</h3>
+        <ul id="pray-now-additional-list"></ul>
+      </div>
+    </div>
+
+    <div class="pray-now-footer">
+      <button id="btn-pray-done" class="btn btn-primary btn-lg pray-done-btn">Done</button>
+    </div>
+  </div>
+
+  <!-- Modal: Create / Rename Group -->
+  <div id="modal-group" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-group-heading">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="modal-group-heading">New Prayer Group</h3>
+        <button class="icon-btn modal-close" data-close="modal-group" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-group" class="modal-body">
+        <input type="hidden" id="group-edit-id" />
+        <label class="field-label" for="group-title-input">Group Title</label>
+        <input id="group-title-input" class="text-input" type="text" placeholder="e.g., Family, Church, Health, Friends" required maxlength="80" />
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-group">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Group</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Create / Edit Prayer Request -->
+  <div id="modal-prayer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-prayer-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-prayer-heading">New Prayer Request</h3>
+        <button class="icon-btn modal-close" data-close="modal-prayer" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-prayer" class="modal-body">
+        <input type="hidden" id="prayer-edit-id" />
+
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="prayer-group-select">Group</label>
+            <select id="prayer-group-select" class="text-input" required></select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="prayer-date-input">Date Created</label>
+            <input id="prayer-date-input" class="text-input" type="date" required />
+          </div>
+        </div>
+
+        <label class="field-label" for="prayer-title-input">Prayer Title</label>
+        <input id="prayer-title-input" class="text-input" type="text" placeholder="Short title for this prayer request" required maxlength="120" />
+
+        <div class="label-with-mic">
+          <label class="field-label" for="prayer-text-input">Prayer Request</label>
+          <button type="button" class="btn btn-mic btn-sm" data-mic-target="prayer-text-input">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+        </div>
+        <textarea id="prayer-text-input" class="text-area" rows="5" placeholder="Write or dictate your prayer request..."></textarea>
+        <p id="mic-status-prayer-text-input" class="mic-status hidden"></p>
+
+        <div class="checkbox-stack">
+          <label class="checkbox-row">
+            <input type="checkbox" id="prayer-priority-check" />
+            <span>Mark as High Priority (shows in Priority tab)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="prayer-hide-elapsed-check" />
+            <span>Hide elapsed day counter on this prayer</span>
+          </label>
+        </div>
+
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="btn-delete-prayer-in-modal" class="btn btn-danger hidden">Delete Prayer</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close="modal-prayer">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Prayer</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Additional Request -->
+  <div id="modal-additional" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-additional-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-additional-heading">Additional Request</h3>
+        <button class="icon-btn modal-close" data-close="modal-additional" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-additional" class="modal-body">
+        <input type="hidden" id="additional-prayer-id" />
+        <input type="hidden" id="additional-edit-id" />
+
+        <label class="field-label" for="additional-date-input">Date</label>
+        <input id="additional-date-input" class="text-input" type="date" required />
+
+        <div class="label-with-mic">
+          <label class="field-label" for="additional-text-input">Additional Request</label>
+          <button type="button" class="btn btn-mic btn-sm" data-mic-target="additional-text-input">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+        </div>
+        <textarea id="additional-text-input" class="text-area" rows="4" placeholder="Write or dictate the follow-up request..." required></textarea>
+        <p id="mic-status-additional-text-input" class="mic-status hidden"></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-additional">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Promote Additional Request to Parent -->
+  <div id="modal-promote" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-promote-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-promote-heading">Promote to Standalone Prayer</h3>
+        <button class="icon-btn modal-close" data-close="modal-promote" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-promote" class="modal-body">
+        <p class="helper-note">This pulls the sub-prayer out of the child list and creates its own parent Prayer Request in the same Group, carrying over its original date and text.</p>
+        <input type="hidden" id="promote-prayer-id" />
+        <input type="hidden" id="promote-additional-id" />
+
+        <label class="field-label" for="promote-title-input">New Prayer Title</label>
+        <input id="promote-title-input" class="text-input" type="text" required maxlength="120" />
+
+        <label class="field-label" for="promote-date-input">Date Created</label>
+        <input id="promote-date-input" class="text-input" type="date" required />
+
+        <label class="field-label" for="promote-text-input">Prayer Request</label>
+        <textarea id="promote-text-input" class="text-area" rows="4" required></textarea>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="promote-priority-check" />
+          <span>Mark promoted prayer as High Priority</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-promote">Cancel</button>
+          <button type="submit" class="btn btn-primary">Promote to Parent</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Answered Prayer -->
+  <div id="modal-answered" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-answered-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-answered-heading">Log Answered Prayer</h3>
+        <button class="icon-btn modal-close" data-close="modal-answered" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-answered" class="modal-body">
+        <input type="hidden" id="answered-prayer-id" />
+        <input type="hidden" id="answered-edit-id" />
+
+        <div id="answered-subprayers-notice" class="info-banner hidden">
+          This prayer still has active Additional Requests underneath it. Logging this answer keeps those sub-prayers active and untouched—you can leave them here or tap <strong>Promote</strong> on any of them to make them standalone prayers.
+        </div>
+
+        <label class="field-label" for="answered-title-input">Title of Answered Prayer</label>
+        <input id="answered-title-input" class="text-input" type="text" required maxlength="120" />
+
+        <label class="field-label" for="answered-date-input">Date Answered</label>
+        <input id="answered-date-input" class="text-input" type="date" required />
+
+        <div class="label-with-mic">
+          <label class="field-label" for="answered-explanation-input">Answer Explanation</label>
+          <button type="button" class="btn btn-mic btn-sm" data-mic-target="answered-explanation-input">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+        </div>
+        <textarea id="answered-explanation-input" class="text-area" rows="4" placeholder="Explain how God answered this prayer..."></textarea>
+        <p id="mic-status-answered-explanation-input" class="mic-status hidden"></p>
+
+        <label id="answered-mark-parent-wrap" class="checkbox-row">
+          <input type="checkbox" id="answered-mark-parent-check" checked />
+          <span>Mark parent prayer as Answered (freezes elapsed days &amp; clears Priority)</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-answered">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Answer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-heading">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="modal-settings-heading">Settings</h3>
+        <button class="icon-btn modal-close" data-close="modal-settings" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body settings-body">
+        <!-- Backgrounds & Themes -->
+        <section class="settings-section">
+          <h4>Background &amp; Theme</h4>
+          <div id="theme-grid" class="theme-grid"></div>
+        </section>
+
+        <!-- Display Preferences -->
+        <section class="settings-section">
+          <h4>Display Options</h4>
+          <label class="switch-row">
+            <div>
+              <strong>Animated Background Motion</strong>
+              <p class="small-muted">Gently falling snow, autumn leaves, petals, clouds, or twinkling stars</p>
+            </div>
+            <input type="checkbox" id="setting-motion" class="toggle-input" />
+          </label>
+          <label class="switch-row">
+            <div>
+              <strong>Show Elapsed Day Counter</strong>
+              <p class="small-muted">Display elapsed days on prayer cards and in Pray Now mode</p>
+            </div>
+            <input type="checkbox" id="setting-show-elapsed" class="toggle-input" />
+          </label>
+        </section>
+
+        <!-- Spreadsheet Import -->
+        <section class="settings-section">
+          <h4>Spreadsheet Import (.xlsx or .csv)</h4>
+          <p class="small-muted">Columns: <code>Group</code>, <code>Title</code>, <code>Date Created</code>, <code>Prayer Request</code>, <code>Priority</code>, <code>Additional Requests</code>, <code>Answered Title</code>, <code>Date Answered</code>, <code>Answer Explanation</code>. Multi-sheet <code>.xlsx</code> files use sheet names as Groups if no Group column is present.</p>
+          <div class="import-controls">
+            <label class="btn btn-secondary file-btn">
+              Choose .xlsx or .csv File
+              <input type="file" id="input-import-spreadsheet" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+            </label>
+            <button type="button" id="btn-download-template" class="btn btn-ghost">Download Sample Template (.csv)</button>
+          </div>
+          <div id="import-preview-box" class="import-preview hidden">
+            <div id="import-preview-summary"></div>
+            <div class="import-mode-row">
+              <label class="radio-row">
+                <input type="radio" name="import-mode" value="merge" checked />
+                <span>Merge with existing prayers</span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="import-mode" value="replace" />
+                <span>Replace all existing data</span>
+              </label>
+            </div>
+            <div class="import-preview-actions">
+              <button type="button" id="btn-cancel-import" class="btn btn-secondary btn-sm">Cancel</button>
+              <button type="button" id="btn-confirm-import" class="btn btn-primary btn-sm">Confirm Import</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Persistent Backup & Export -->
+        <section class="settings-section">
+          <h4>Persistent Data &amp; Backups (Unencrypted)</h4>
+          <p class="small-muted">All changes auto-save on this device. Export a plain JSON backup or CSV spreadsheet anytime to keep a copy or transfer devices.</p>
+          <div class="settings-btn-row">
+            <button type="button" id="btn-export-json" class="btn btn-secondary">Export JSON Backup</button>
+            <label class="btn btn-secondary file-btn">
+              Restore JSON Backup
+              <input type="file" id="input-restore-json" accept=".json,application/json" hidden />
+            </label>
+            <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
+          </div>
+        </section>
+
+        <!-- Updates & About -->
+        <section class="settings-section">
+          <h4>About &amp; Updates</h4>
+          <div class="about-row">
+            <div>
+              <strong>The Intercessor</strong> &mdash; Version 1
+              <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
+            </div>
+            <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
