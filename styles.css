@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v4) - Stylesheet
+   The Intercessor (v5) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -1748,4 +1748,157 @@ body[data-theme="starry-night"] .btn-reorder-active {
     padding: 0 5px;
     font-size: 0.72rem;
   }
+}
+
+/* ==========================================================================
+   v5 Additions: Header Actions, Thanks Overlay & Manual Update Banner Styling
+   ========================================================================== */
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-thanks {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border-color: var(--gold);
+  font-weight: 700;
+}
+
+.btn-thanks:hover {
+  background: var(--gold);
+  color: #ffffff;
+}
+
+body[data-theme="christmas"] .btn-thanks:hover,
+body[data-theme="starry-night"] .btn-thanks:hover {
+  color: #0e1726;
+}
+
+.thanks-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(0, 0, 0, 0.12);
+  color: inherit;
+}
+
+/* Update Banner high-contrast buttons */
+.btn-update-now {
+  background: #ffffff;
+  color: #182234;
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.btn-update-now:hover {
+  opacity: 0.92;
+}
+
+.btn-update-cancel {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.btn-update-cancel:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+body[data-theme="christmas"] .update-banner,
+body[data-theme="starry-night"] .update-banner {
+  color: #0e1726;
+}
+
+body[data-theme="christmas"] .btn-update-cancel,
+body[data-theme="starry-night"] .btn-update-cancel {
+  background: rgba(14, 23, 38, 0.14);
+  color: #0e1726;
+  border-color: rgba(14, 23, 38, 0.35);
+}
+
+/* Thanks Overlay Toolbar & List */
+.thanks-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.thanks-import-preview {
+  max-width: 820px;
+  width: calc(100% - 28px);
+  margin: 10px auto 0 auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.thanks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.thanks-item-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm);
+}
+
+.thanks-item-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.thanks-item-num {
+  font-weight: 800;
+  color: var(--gold);
+  min-width: 28px;
+  flex-shrink: 0;
+}
+
+.thanks-item-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.thanks-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+#modal-thanks-item {
+  z-index: 110;
 }

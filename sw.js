@@ -1,4 +1,4 @@
-const CACHE_NAME = 'the-intercessor-v4';
+const CACHE_NAME = 'the-intercessor-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -10,11 +10,11 @@ const CORE_ASSETS = [
   './apple-touch-icon.png'
 ];
 
+// Install new assets into the new version cache, then WAIT for explicit user approval (SKIP_WAITING)
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,8 +36,8 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Network-first strategy for HTML, CSS, JS, and version checks so GitHub Pages updates appear cleanly;
-// falls back to cache seamlessly when offline.
+// Cache-first for app assets so the current version stays untouched until the user taps "Update Now";
+// version.json always checks network with no-store so update checks are always accurate.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -53,14 +53,18 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-        }
-        return res;
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              cache.put(req, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cache.match('./index.html'));
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    )
   );
 });

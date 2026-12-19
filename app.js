@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v4) - Offline-First Prayer Journal PWA
+   The Intercessor (v5) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -20,16 +20,21 @@ const DEFAULT_STATE = {
   version: APP_VERSION,
   groups: [],
   prayers: [],
+  thanks: [],
   settings: {
     theme: 'morning-sunrise',
     motionEnabled: true,
     showElapsedCounter: true,
     prayFontSize: 19,
+    thanksFontSize: 18,
     neglectedDays: 14
   }
 };
 
-let state = loadState();
+// Runtime flags MUST be declared before loadState() runs
+let needsMigrationSave = false;
+let stateLoadFailed = false;
+let userApprovedUpdate = false;
 let activeTab = 'groups';
 let activeGroupId = null;
 let groupFilter = 'active';
@@ -37,14 +42,17 @@ const expandedAdditional = new Set();
 const expandedAnswered = new Set();
 let savedScrollY = 0;
 let pendingImportData = null;
+let pendingThanksImport = null;
 let swRegistration = null;
 let answeredArchiveOpen = false;
 let answeredArchiveGroupId = null;
 let groupReorderMode = false;
 let priorityReorderMode = false;
+let thanksReorderMode = false;
 let currentPrayNowPrayerId = null;
 let prayNowShowAnsweredLines = false;
-let needsMigrationSave = false;
+
+let state = loadState();
 
 // Voice Dictation State
 let activeRecognition = null;
@@ -55,13 +63,25 @@ let isApplyingSpeech = false;
 // Persistence & Helpers
 // ==========================================================================
 
+function normalizeThanksItem(item) {
+  if (typeof item === 'string') {
+    return { id: uid(), text: item.trim() };
+  }
+  return {
+    id: (item && item.id) || uid(),
+    text: String((item && item.text) || '').trim()
+  };
+}
+
 function loadState() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
     const rawPrayers = Array.isArray(parsed.prayers) ? parsed.prayers : [];
-    // If upgrading from v3 (prayers lack lastPrayedDate), start neglected clock from today and persist once
+    const rawThanks = Array.isArray(parsed.thanks) ? parsed.thanks : [];
+    // If upgrading from an earlier version (prayers lack lastPrayedDate), start neglected clock from today and persist once
     if (rawPrayers.some((p) => !isValidDateStr(p.lastPrayedDate))) {
       needsMigrationSave = true;
     }
@@ -69,6 +89,7 @@ function loadState() {
       version: APP_VERSION,
       groups: Array.isArray(parsed.groups) ? parsed.groups.map(normalizeGroup) : [],
       prayers: rawPrayers.map((p, idx) => normalizePrayer(p, idx)),
+      thanks: rawThanks.map(normalizeThanksItem).filter((t) => t.text.length > 0),
       settings: {
         ...DEFAULT_STATE.settings,
         ...(parsed.settings || {})
@@ -76,6 +97,9 @@ function loadState() {
     };
   } catch (err) {
     console.error('Failed to load state:', err);
+    if (raw) {
+      stateLoadFailed = true;
+    }
     return structuredClone(DEFAULT_STATE);
   }
 }
@@ -125,6 +149,10 @@ function normalizePrayer(p, idx = 0) {
 }
 
 function saveState() {
+  if (stateLoadFailed) {
+    showToast('Safety lock: existing saved data could not be read and was NOT overwritten.');
+    return;
+  }
   try {
     state.version = APP_VERSION;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -408,9 +436,11 @@ function render() {
 function updateTabBadges() {
   const priorityCount = state.prayers.filter((p) => p.isPriority && !p.isAnswered).length;
   const neglectedCount = state.prayers.filter((p) => isPrayerNeglected(p)).length;
+  const thanksCount = Array.isArray(state.thanks) ? state.thanks.length : 0;
   document.getElementById('badge-priority').textContent = String(priorityCount);
   document.getElementById('badge-groups').textContent = String(state.groups.length);
   document.getElementById('badge-neglected').textContent = String(neglectedCount);
+  document.getElementById('badge-thanks').textContent = String(thanksCount);
 }
 
 function sortPriorityPrayers(items) {
@@ -1227,6 +1257,292 @@ function applyPrayFontSize() {
   state.settings.prayFontSize = size;
   document.getElementById('pray-now-text').style.fontSize = `${size}px`;
   document.getElementById('pray-now-additional-list').style.fontSize = `${Math.max(13, size - 2)}px`;
+}
+
+// ==========================================================================
+// Thanks (Gratitude List) & Offline .docx / .txt Importer (v5)
+// ==========================================================================
+
+function stripLeadingListPrefix(str) {
+  return String(str || '')
+    .replace(/^\s*(?:(?:\(?\d{1,4}\)?[.)\-:])|(?:[•▪◦‣–—\-*]))\s+/, '')
+    .trim();
+}
+
+function parseThanksTxt(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map((line) => stripLeadingListPrefix(line.replace(/\u00a0/g, ' ')))
+    .filter((line) => line.length > 0);
+}
+
+// Pure-JS offline .docx reader using native browser DecompressionStream('deflate-raw')
+async function parseDocxBuffer(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const view = new DataView(arrayBuffer);
+
+  // Locate End of Central Directory (EOCD)
+  let eocdOffset = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) throw new Error('Invalid .docx archive.');
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  const entries = new Map();
+  const decoder = new TextDecoder('utf-8');
+
+  let ptr = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localHeaderOffset = view.getUint32(ptr + 42, true);
+    const name = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+    entries.set(name, { method, compSize, localHeaderOffset });
+    ptr += 46 + nameLen + extraLen + commentLen;
+  }
+
+  const docEntry = entries.get('word/document.xml');
+  if (!docEntry) throw new Error('Could not find document text inside this .docx file.');
+
+  const lh = docEntry.localHeaderOffset;
+  const fnLen = view.getUint16(lh + 26, true);
+  const exLen = view.getUint16(lh + 28, true);
+  const dataStart = lh + 30 + fnLen + exLen;
+  const rawSlice = bytes.subarray(dataStart, dataStart + docEntry.compSize);
+
+  let xmlText = '';
+  if (docEntry.method === 0) {
+    xmlText = decoder.decode(rawSlice);
+  } else if (docEntry.method === 8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('This browser does not support offline .docx decompression. Please save as .txt and import.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([rawSlice]).stream().pipeThrough(ds);
+    const outBuf = await new Response(stream).arrayBuffer();
+    xmlText = decoder.decode(outBuf);
+  } else {
+    throw new Error('Unsupported zip compression method in .docx.');
+  }
+
+  const domParser = new DOMParser();
+  const doc = domParser.parseFromString(xmlText, 'application/xml');
+  const paragraphs = doc.getElementsByTagNameNS('*', 'p');
+  const items = [];
+
+  for (let i = 0; i < paragraphs.length; i++) {
+    const p = paragraphs[i];
+    let buf = '';
+    const walk = (node) => {
+      if (!node || !node.childNodes) return;
+      for (let c = 0; c < node.childNodes.length; c++) {
+        const child = node.childNodes[c];
+        if (child.nodeType !== 1) continue;
+        const local = child.localName || child.nodeName.replace(/^.*:/, '');
+        if (local === 't') {
+          buf += child.textContent || '';
+        } else if (local === 'tab') {
+          buf += ' ';
+        } else if (local === 'br' || local === 'cr') {
+          buf += '\n';
+        } else {
+          walk(child);
+        }
+      }
+    };
+    walk(p);
+
+    // Split on soft line breaks if any, clean prefixes, and collect non-empty entries
+    buf.split(/\r?\n/).forEach((part) => {
+      const cleaned = stripLeadingListPrefix(part.replace(/\u00a0/g, ' ').replace(/\s+/g, ' '));
+      if (cleaned) items.push(cleaned);
+    });
+  }
+
+  return items;
+}
+
+function openThanksOverlay() {
+  savedScrollY = window.scrollY;
+  thanksReorderMode = false;
+  pendingThanksImport = null;
+  document.getElementById('thanks-import-preview').classList.add('hidden');
+  renderThanksList();
+  applyThanksFontSize();
+  document.getElementById('thanks-body').scrollTop = 0;
+  document.getElementById('thanks-overlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeThanksOverlay() {
+  thanksReorderMode = false;
+  pendingThanksImport = null;
+  document.getElementById('thanks-import-preview').classList.add('hidden');
+  document.getElementById('thanks-overlay').classList.add('hidden');
+  document.body.style.overflow = '';
+  window.scrollTo({ top: savedScrollY, behavior: 'instant' });
+}
+
+function applyThanksFontSize() {
+  const size = Math.min(34, Math.max(13, Number(state.settings.thanksFontSize) || 18));
+  state.settings.thanksFontSize = size;
+  document.getElementById('thanks-list-container').style.fontSize = `${size}px`;
+}
+
+function openThanksItemModal(item) {
+  const isEdit = Boolean(item);
+  document.getElementById('modal-thanks-item-heading').textContent = isEdit ? 'Edit Thankful Item' : 'Add Thankful Item';
+  document.getElementById('thanks-item-edit-id').value = isEdit ? item.id : '';
+  document.getElementById('thanks-item-text-input').value = isEdit ? item.text : '';
+  openModal('modal-thanks-item');
+  setTimeout(() => document.getElementById('thanks-item-text-input').focus(), 50);
+}
+
+function renderThanksList() {
+  if (!Array.isArray(state.thanks)) state.thanks = [];
+  const items = state.thanks;
+  const count = items.length;
+
+  document.getElementById('badge-thanks').textContent = String(count);
+  document.getElementById('thanks-overlay-submeta').textContent =
+    count === 0
+      ? 'Things I am thankful to God for'
+      : `${count} thing${count === 1 ? '' : 's'} I am thankful to God for`;
+
+  const reorderBtn = document.getElementById('btn-thanks-reorder');
+  if (count < 2) thanksReorderMode = false;
+  reorderBtn.classList.toggle('hidden', count < 2);
+  reorderBtn.classList.toggle('btn-reorder-active', thanksReorderMode);
+  reorderBtn.textContent = thanksReorderMode ? 'Done Reordering' : '↕ Reorder';
+
+  const container = document.getElementById('thanks-list-container');
+  if (count === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>Your Thanks List Is Empty</h3>
+        <p>Tap <strong>+ Add Item</strong> to write or dictate what you are thankful for, or tap <strong>Import .docx / .txt</strong> to bring in your existing Word document.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = '';
+
+  if (thanksReorderMode) {
+    const banner = document.createElement('div');
+    banner.className = 'reorder-banner';
+    banner.innerHTML = `
+      <span>Tap <strong>&#10514; Top</strong>, <strong>&uarr;</strong> / <strong>&darr;</strong>, or drag <strong>&#8942;&#8942;</strong> to arrange your Thanks list.</span>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-thanks-done-reorder">Done Reordering</button>
+    `;
+    banner.querySelector('#btn-thanks-done-reorder').addEventListener('click', () => {
+      thanksReorderMode = false;
+      renderThanksList();
+    });
+    container.appendChild(banner);
+
+    let draggedIdx = null;
+    items.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'reorder-row';
+      row.draggable = true;
+      row.innerHTML = `
+        <div class="reorder-left">
+          <span class="drag-handle" title="Drag to reorder" aria-hidden="true">&#8942;&#8942;</span>
+          <span class="reorder-num">${idx + 1}.</span>
+          <div class="reorder-info">
+            <div class="reorder-title">${escapeHtml(item.text)}</div>
+          </div>
+        </div>
+        <div class="reorder-controls">
+          <button type="button" class="btn btn-secondary reorder-btn" data-move="top" title="Move to Top" ${idx === 0 ? 'disabled' : ''}>&#10514;</button>
+          <button type="button" class="btn btn-secondary reorder-btn" data-move="up" title="Move Up" ${idx === 0 ? 'disabled' : ''}>&uarr;</button>
+          <button type="button" class="btn btn-secondary reorder-btn" data-move="down" title="Move Down" ${idx === items.length - 1 ? 'disabled' : ''}>&darr;</button>
+        </div>
+      `;
+
+      row.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-move]');
+        if (!btn || btn.disabled) return;
+        const move = btn.dataset.move;
+        if (move === 'top' && idx > 0) {
+          const [moved] = state.thanks.splice(idx, 1);
+          state.thanks.unshift(moved);
+        } else if (move === 'up' && idx > 0) {
+          [state.thanks[idx - 1], state.thanks[idx]] = [state.thanks[idx], state.thanks[idx - 1]];
+        } else if (move === 'down' && idx < state.thanks.length - 1) {
+          [state.thanks[idx], state.thanks[idx + 1]] = [state.thanks[idx + 1], state.thanks[idx]];
+        } else {
+          return;
+        }
+        saveState();
+        renderThanksList();
+      });
+
+      row.addEventListener('dragstart', (e) => {
+        draggedIdx = idx;
+        row.classList.add('dragging');
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      });
+      row.addEventListener('dragend', () => {
+        draggedIdx = null;
+        row.classList.remove('dragging');
+        container.querySelectorAll('.reorder-row.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      });
+      row.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (draggedIdx === null || draggedIdx === idx) return;
+        row.classList.add('drag-over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drag-over');
+        if (draggedIdx === null || draggedIdx === idx) return;
+        const [moved] = state.thanks.splice(draggedIdx, 1);
+        state.thanks.splice(idx, 0, moved);
+        saveState();
+        renderThanksList();
+      });
+
+      container.appendChild(row);
+    });
+    return;
+  }
+
+  items.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'thanks-item-card';
+    card.innerHTML = `
+      <div class="thanks-item-left">
+        <span class="thanks-item-num">${idx + 1}.</span>
+        <p class="thanks-item-text">${escapeHtml(item.text)}</p>
+      </div>
+      <div class="thanks-item-actions">
+        <button type="button" class="icon-btn icon-btn-sm" data-action="edit-thanks" title="Edit" aria-label="Edit">&#9998;</button>
+        <button type="button" class="icon-btn icon-btn-sm" data-action="delete-thanks" title="Delete" aria-label="Delete">&#128465;</button>
+      </div>
+    `;
+    card.querySelector('[data-action="edit-thanks"]').addEventListener('click', () => openThanksItemModal(item));
+    card.querySelector('[data-action="delete-thanks"]').addEventListener('click', () => {
+      if (confirm('Delete this item from your Thanks list?')) {
+        state.thanks = state.thanks.filter((x) => x.id !== item.id);
+        saveState();
+        renderThanksList();
+        showToast('Thanks item deleted');
+      }
+    });
+    container.appendChild(card);
+  });
 }
 
 // ==========================================================================
@@ -2440,12 +2756,21 @@ function registerServiceWorker() {
     })
     .catch((err) => console.warn('SW registration skipped:', err));
 
+  // Only reload when the user explicitly clicked "Update Now"
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    window.location.reload();
+    if (userApprovedUpdate) {
+      window.location.reload();
+    }
   });
 }
 
-function showUpdateBanner() {
+function showUpdateBanner(remoteVersion = null) {
+  const txtEl = document.getElementById('update-banner-text');
+  if (txtEl) {
+    txtEl.textContent = remoteVersion
+      ? `Version ${remoteVersion} of The Intercessor is available.`
+      : 'A new version of The Intercessor is available.';
+  }
   document.getElementById('update-banner').classList.remove('hidden');
 }
 
@@ -2460,13 +2785,13 @@ async function checkForUpdates() {
     if (res.ok) {
       const data = await res.json();
       if (data && Number(data.version) > APP_VERSION) {
-        statusEl.textContent = `Version ${data.version} is available!`;
-        showUpdateBanner();
+        statusEl.textContent = `Version ${data.version} is available — tap Update Now or Cancel on the banner.`;
+        showUpdateBanner(Number(data.version));
         return;
       }
     }
     if (swRegistration && swRegistration.waiting) {
-      statusEl.textContent = 'A new update is ready to install.';
+      statusEl.textContent = 'A new update is ready — tap Update Now or Cancel on the banner.';
       showUpdateBanner();
     } else {
       statusEl.textContent = `You are up to date (v${APP_VERSION}).`;
@@ -2474,6 +2799,31 @@ async function checkForUpdates() {
   } catch (err) {
     statusEl.textContent = `Offline or unable to reach server (currently on v${APP_VERSION}).`;
   }
+}
+
+async function applyApprovedUpdate() {
+  userApprovedUpdate = true;
+  document.getElementById('update-banner').classList.add('hidden');
+  showToast('Updating to new version...');
+
+  try {
+    if (swRegistration) {
+      await swRegistration.update();
+      if (swRegistration.waiting) {
+        swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        setTimeout(() => window.location.reload(), 1500);
+        return;
+      }
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((k) => k.startsWith('the-intercessor-')).map((k) => caches.delete(k))
+      );
+    }
+  } catch (_) {}
+
+  window.location.reload();
 }
 
 // ==========================================================================
@@ -2552,14 +2902,113 @@ function initEventListeners() {
     });
   });
 
-  // Escape key closes Pray Now or open modals
+  // Escape key closes open modals, Pray Now, or Thanks overlay
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!document.getElementById('pray-now-overlay').classList.contains('hidden')) {
-      closePrayNow();
+    const openModals = document.querySelectorAll('.modal-backdrop:not(.hidden)');
+    if (openModals.length > 0) {
+      openModals.forEach((m) => closeModal(m.id));
       return;
     }
-    document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => closeModal(m.id));
+    if (!document.getElementById('pray-now-overlay').classList.contains('hidden')) {
+      closePrayNow(false);
+      return;
+    }
+    if (!document.getElementById('thanks-overlay').classList.contains('hidden')) {
+      closeThanksOverlay();
+    }
+  });
+
+  // Thanks Button & Overlay Controls
+  document.getElementById('btn-thanks').addEventListener('click', openThanksOverlay);
+  document.getElementById('btn-thanks-done').addEventListener('click', closeThanksOverlay);
+  document.getElementById('btn-thanks-font-dec').addEventListener('click', () => {
+    state.settings.thanksFontSize = Math.max(13, (state.settings.thanksFontSize || 18) - 2);
+    saveState();
+    applyThanksFontSize();
+  });
+  document.getElementById('btn-thanks-font-inc').addEventListener('click', () => {
+    state.settings.thanksFontSize = Math.min(34, (state.settings.thanksFontSize || 18) + 2);
+    saveState();
+    applyThanksFontSize();
+  });
+  document.getElementById('btn-thanks-add').addEventListener('click', () => openThanksItemModal(null));
+  document.getElementById('btn-thanks-reorder').addEventListener('click', () => {
+    thanksReorderMode = !thanksReorderMode;
+    renderThanksList();
+  });
+
+  document.getElementById('form-thanks-item').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const editId = document.getElementById('thanks-item-edit-id').value;
+    const text = document.getElementById('thanks-item-text-input').value.trim();
+    if (!text) return;
+    if (!Array.isArray(state.thanks)) state.thanks = [];
+
+    if (editId) {
+      const existing = state.thanks.find((x) => x.id === editId);
+      if (existing) existing.text = text;
+      showToast('Thanks item updated');
+    } else {
+      state.thanks.push({ id: uid(), text });
+      showToast('Added to Thanks list');
+    }
+    saveState();
+    closeModal('modal-thanks-item');
+    renderThanksList();
+  });
+
+  // Thanks .docx / .txt Importer
+  document.getElementById('input-import-thanks').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      let items = [];
+      if (file.name.toLowerCase().endsWith('.docx')) {
+        const buf = await file.arrayBuffer();
+        items = await parseDocxBuffer(buf);
+      } else {
+        const txt = await file.text();
+        items = parseThanksTxt(txt);
+      }
+      if (items.length === 0) {
+        showToast('No items found in that file.');
+        return;
+      }
+      pendingThanksImport = items;
+      document.getElementById('thanks-import-summary').innerHTML = `
+        <strong>Ready to import from ${escapeHtml(file.name)}:</strong> ${items.length} thankful item${items.length === 1 ? '' : 's'} found.
+      `;
+      document.getElementById('thanks-import-preview').classList.remove('hidden');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Could not read that file.');
+    }
+  });
+
+  document.getElementById('btn-thanks-cancel-import').addEventListener('click', () => {
+    pendingThanksImport = null;
+    document.getElementById('thanks-import-preview').classList.add('hidden');
+  });
+
+  document.getElementById('btn-thanks-confirm-import').addEventListener('click', () => {
+    if (!pendingThanksImport || !pendingThanksImport.length) return;
+    const mode = document.querySelector('input[name="thanks-import-mode"]:checked').value;
+    const newObjs = pendingThanksImport.map((text) => ({ id: uid(), text }));
+    if (mode === 'replace') {
+      state.thanks = newObjs;
+    } else {
+      if (!Array.isArray(state.thanks)) state.thanks = [];
+      state.thanks.push(...newObjs);
+    }
+    const count = newObjs.length;
+    pendingThanksImport = null;
+    document.getElementById('thanks-import-preview').classList.add('hidden');
+    saveState();
+    renderThanksList();
+    showToast(`Imported ${count} thankful item${count === 1 ? '' : 's'}`);
   });
 
   // Voice Dictation buttons & auto-pause on manual keyboard edit
@@ -2985,10 +3434,12 @@ All prayers, groups, original Created dates, and answered history will remain un
       if (!confirm(`Restore ${parsed.groups.length} group(s) and ${parsed.prayers.length} prayer(s)? This replaces your current data.`)) {
         return;
       }
+      stateLoadFailed = false;
       state = {
         version: APP_VERSION,
         groups: parsed.groups.map(normalizeGroup),
         prayers: parsed.prayers.map((p, idx) => normalizePrayer(p, idx)),
+        thanks: Array.isArray(parsed.thanks) ? parsed.thanks.map(normalizeThanksItem).filter((t) => t.text.length > 0) : [],
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       activeGroupId = null;
@@ -3003,17 +3454,12 @@ All prayers, groups, original Created dates, and answered history will remain un
 
   document.getElementById('btn-export-csv').addEventListener('click', exportCsv);
 
-  // Updates
+  // Updates (Manual, Wait-for-Approval)
   document.getElementById('btn-check-updates').addEventListener('click', checkForUpdates);
-  document.getElementById('btn-apply-update').addEventListener('click', () => {
-    if (swRegistration && swRegistration.waiting) {
-      swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
-    } else {
-      window.location.reload();
-    }
-  });
+  document.getElementById('btn-apply-update').addEventListener('click', applyApprovedUpdate);
   document.getElementById('btn-dismiss-update').addEventListener('click', () => {
     document.getElementById('update-banner').classList.add('hidden');
+    showToast('Update cancelled — staying on v' + APP_VERSION);
   });
 }
 
@@ -3022,7 +3468,9 @@ All prayers, groups, original Created dates, and answered history will remain un
 // ==========================================================================
 
 (function init() {
-  if (needsMigrationSave) {
+  if (stateLoadFailed) {
+    showToast('Could not read saved data — storage was protected from being overwritten.');
+  } else if (needsMigrationSave) {
     saveState();
     needsMigrationSave = false;
   }
