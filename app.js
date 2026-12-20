@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v8) - Offline-First Prayer Journal PWA
+   The Intercessor (v7) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 8;
+const APP_VERSION = 7;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -65,9 +65,6 @@ let state = loadState();
 let activeRecognition = null;
 let activeMicTargetId = null;
 let isApplyingSpeech = false;
-let dictationBaseBefore = '';
-let dictationBaseAfter = '';
-let dictationCommittedSegment = '';
 
 // ==========================================================================
 // Persistence & Helpers
@@ -465,23 +462,20 @@ function setActiveTab(tab) {
   if (tab !== 'priority') priorityReorderMode = false;
   if (tab !== 'groups') groupReorderMode = false;
 
-  const tabs = {
-    priority: document.getElementById('tab-priority'),
-    groups: document.getElementById('tab-groups'),
-    neglected: document.getElementById('tab-neglected'),
-    answered: document.getElementById('tab-answered')
-  };
-  const views = {
-    priority: document.getElementById('view-priority'),
-    groups: document.getElementById('view-groups'),
-    neglected: document.getElementById('view-neglected'),
-    answered: document.getElementById('view-answered')
-  };
+  const tabPriority = document.getElementById('tab-priority');
+  const tabGroups = document.getElementById('tab-groups');
+  const tabNeglected = document.getElementById('tab-neglected');
+  const viewPriority = document.getElementById('view-priority');
+  const viewGroups = document.getElementById('view-groups');
+  const viewNeglected = document.getElementById('view-neglected');
 
-  Object.keys(tabs).forEach((k) => {
-    tabs[k].setAttribute('aria-selected', String(tab === k));
-    views[k].classList.toggle('hidden', tab !== k);
-  });
+  tabPriority.setAttribute('aria-selected', String(tab === 'priority'));
+  tabGroups.setAttribute('aria-selected', String(tab === 'groups'));
+  tabNeglected.setAttribute('aria-selected', String(tab === 'neglected'));
+
+  viewPriority.classList.toggle('hidden', tab !== 'priority');
+  viewGroups.classList.toggle('hidden', tab !== 'groups');
+  viewNeglected.classList.toggle('hidden', tab !== 'neglected');
 
   render();
 }
@@ -492,8 +486,6 @@ function render() {
     renderPriorityView();
   } else if (activeTab === 'neglected') {
     renderNeglectedView();
-  } else if (activeTab === 'answered') {
-    renderAnsweredArchive();
   } else {
     renderGroupsView();
   }
@@ -503,14 +495,9 @@ function updateTabBadges() {
   const priorityCount = state.prayers.filter((p) => p.isPriority && !p.isAnswered).length;
   const neglectedCount = state.prayers.filter((p) => isPrayerNeglected(p)).length;
   const thanksCount = Array.isArray(state.thanks) ? state.thanks.length : 0;
-  let totalAnswers = 0;
-  state.prayers.forEach((p) => {
-    totalAnswers += (p.answeredPrayers || []).length;
-  });
   document.getElementById('badge-priority').textContent = String(priorityCount);
   document.getElementById('badge-groups').textContent = String(state.groups.length);
   document.getElementById('badge-neglected').textContent = String(neglectedCount);
-  document.getElementById('badge-answered').textContent = String(totalAnswers);
   document.getElementById('badge-thanks').textContent = String(thanksCount);
 }
 
@@ -758,6 +745,7 @@ function renderGroupsView() {
     groupReorderMode = false;
     listView.classList.remove('hidden');
     detailView.classList.add('hidden');
+    renderAnsweredArchive();
     renderGroupsGrid();
   } else {
     listView.classList.add('hidden');
@@ -794,7 +782,16 @@ function renderAnsweredArchive() {
     });
   });
 
+  document.getElementById('badge-answered-archive').textContent = String(totalAnswers);
+
+  const toggleBtn = document.getElementById('btn-toggle-answered-archive');
+  const bodyEl = document.getElementById('answered-archive-body');
   const gridEl = document.getElementById('answered-archive-grid');
+
+  toggleBtn.setAttribute('aria-expanded', String(answeredArchiveOpen));
+  bodyEl.classList.toggle('hidden', !answeredArchiveOpen);
+
+  if (!answeredArchiveOpen) return;
 
   if (totalAnswers === 0) {
     answeredArchiveGroupId = null;
@@ -889,6 +886,7 @@ function jumpToOriginalPrayer(prayerId) {
     showToast('Original prayer could not be found.');
     return;
   }
+  activeTab = 'groups';
   activeGroupId = prayer.groupId;
   groupFilter = prayer.isAnswered ? 'answered' : 'active';
   groupReorderMode = false;
@@ -1031,8 +1029,12 @@ function birthdayLabelFor(name, fallback) {
 }
 
 function updatePrayerBirthdayLabels() {
+  const nameVal = document.getElementById('prayer-person-name-input').value.trim();
   const titleVal = document.getElementById('prayer-title-input').value.trim();
+  const spouseVal = document.getElementById('prayer-spouse-name-input').value.trim();
+  document.getElementById('label-prayer-birthday').textContent =
     `${birthdayLabelFor(nameVal || titleVal, 'Birthday')} (optional)`;
+  document.getElementById('label-prayer-spouse-birthday').textContent =
     `${birthdayLabelFor(spouseVal, "Spouse's Birthday")} (optional)`;
 }
 
@@ -1253,7 +1255,7 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
                 <button class="btn btn-pray btn-sm" data-action="pray-child" data-child-id="${escapeHtml(child.id)}">Pray Now</button>
                 ${
                   !child.isAnswered
-                    ? `<button class="btn btn-mark-answered btn-sm" data-action="answer-child" data-child-id="${escapeHtml(child.id)}">Mark Answered</button>`
+                    ? `<button class="btn btn-answered-action btn-sm" data-action="answer-child" data-child-id="${escapeHtml(child.id)}">Answered</button>`
                     : ''
                 }
                 <button class="btn btn-secondary btn-sm" data-action="toggle-grandchildren" data-child-id="${escapeHtml(child.id)}">
@@ -1354,9 +1356,7 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
     <div class="sub-panel ${ansExpanded ? '' : 'hidden'}" data-panel="answered">
       <div class="sub-panel-header">
         <h4>Answered Prayers (${prayer.answeredPrayers.length})</h4>
-        <div class="sub-item-actions">
-          <button class="btn btn-mark-answered btn-sm" data-action="add-answered">Mark Answered</button>
-        </div>
+        <button class="btn btn-primary btn-sm" data-action="add-answered">+ Log Answered Prayer</button>
       </div>
       <div class="sub-list">
         ${
@@ -2051,38 +2051,41 @@ function openPrayerModal(prayer, defaultGroupId = null, defaultPriority = false)
     .join('');
 
   const isEdit = Boolean(prayer);
-  document.getElementById('modal-prayer-heading').textContent = isEdit ? `Edit: ${prayer.title}` : 'New Prayer Request';
+  document.getElementById('modal-prayer-heading').textContent = isEdit ? 'Edit Prayer Request' : 'New Prayer Request';
   document.getElementById('prayer-edit-id').value = isEdit ? prayer.id : '';
   select.value = isEdit ? prayer.groupId : defaultGroupId || activeGroupId || state.groups[0].id;
   document.getElementById('prayer-date-input').value = isEdit ? prayer.dateCreated : todayStr();
   document.getElementById('prayer-title-input').value = isEdit ? prayer.title : '';
   document.getElementById('prayer-text-input').value = isEdit ? prayer.text : '';
+
+  // Auto-fill editable Name from Title if blank
+  const initialName = isEdit ? (prayer.personName || prayer.title || '') : '';
+  document.getElementById('prayer-person-name-input').value = initialName;
+  prayerNameManuallyEdited = Boolean(isEdit && prayer.personName && prayer.personName !== prayer.title);
+
+  document.getElementById('prayer-birthday-input').value = isEdit ? (prayer.birthday || '') : '';
+  document.getElementById('prayer-spouse-name-input').value = isEdit ? (prayer.spouseName || '') : '';
+  document.getElementById('prayer-spouse-birthday-input').value = isEdit ? (prayer.spouseBirthday || '') : '';
   document.getElementById('prayer-priority-check').checked = isEdit ? prayer.isPriority : defaultPriority;
   document.getElementById('prayer-hide-elapsed-check').checked = isEdit ? prayer.hideElapsed : false;
 
-  // Reset expand toggles on textareas
-  document.querySelectorAll('[data-expand-target]').forEach((btn) => {
-    const ta = document.getElementById(btn.dataset.expandTarget);
-    if (ta) ta.classList.remove('is-expanded');
-    btn.textContent = 'Expand';
-    btn.setAttribute('aria-pressed', 'false');
-  });
+  updatePrayerBirthdayLabels();
 
-  // Collapse Group, Date & Title when editing; expand when creating new
-  const metaBtn = document.getElementById('btn-toggle-prayer-meta-form');
-  const metaBody = document.getElementById('prayer-meta-form-body');
-  const expandMeta = !isEdit;
-  metaBtn.setAttribute('aria-expanded', String(expandMeta));
-  metaBody.classList.toggle('hidden', !expandMeta);
+  // Keep Additional Info collapsed by default when opening modal
+  const infoToggleBtn = document.getElementById('btn-toggle-prayer-info-form');
+  const infoBody = document.getElementById('prayer-info-form-body');
+  infoToggleBtn.setAttribute('aria-expanded', 'false');
+  infoBody.classList.add('hidden');
+  const hasSavedInfo = isEdit && hasParentAdditionalInfo(prayer);
+  infoToggleBtn.firstElementChild.textContent = hasSavedInfo
+    ? '+ Additional Info (Name, Spouse & Birthdays • Saved)'
+    : '+ Additional Info (Name, Spouse & Birthdays)';
 
   const delBtn = document.getElementById('btn-delete-prayer-in-modal');
   delBtn.classList.toggle('hidden', !isEdit);
 
   openModal('modal-prayer');
-  setTimeout(() => {
-    if (isEdit) document.getElementById('prayer-text-input').focus();
-    else document.getElementById('prayer-title-input').focus();
-  }, 50);
+  setTimeout(() => document.getElementById('prayer-title-input').focus(), 50);
 }
 
 function openParentInfoModal(prayer) {
@@ -2430,12 +2433,8 @@ function toggleDictation(targetId, btnEl) {
   recognition.continuous = true;
   recognition.interimResults = true;
 
-  // Capture cursor/selection position so dictation inserts at cursor instead of jumping to end
-  const startPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
-  const endPos = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : textarea.value.length;
-  dictationBaseBefore = textarea.value.slice(0, startPos);
-  dictationBaseAfter = textarea.value.slice(endPos);
-  dictationCommittedSegment = '';
+  // Incremental commit state: locks in each finalized phrase immediately
+  let committedText = textarea.value;
   let lastCommittedIndex = 0;
 
   activeRecognition = recognition;
@@ -2443,7 +2442,7 @@ function toggleDictation(targetId, btnEl) {
   btnEl.classList.add('listening');
   btnEl.querySelector('.mic-label').textContent = 'Stop';
   if (statusEl) {
-    statusEl.textContent = 'Listening at cursor... say "new line" or "new item" for lists. Typing pauses dictation automatically.';
+    statusEl.textContent = 'Listening... say "new line" or "new item" for lists. Typing pauses dictation automatically.';
     statusEl.classList.remove('hidden');
   }
 
@@ -2455,43 +2454,20 @@ function toggleDictation(targetId, btnEl) {
     for (let i = startIdx; i < event.results.length; i++) {
       const piece = event.results[i][0].transcript;
       if (event.results[i].isFinal) {
-        dictationCommittedSegment = appendSpokenChunk(dictationCommittedSegment, piece);
+        committedText = appendSpokenChunk(committedText, piece);
         lastCommittedIndex = i + 1;
       } else {
         interim += piece;
       }
     }
 
-    const inserted = interim.trim()
-      ? appendSpokenChunk(dictationCommittedSegment, interim)
-      : dictationCommittedSegment;
-
-    const needsLeadingSpace =
-      dictationBaseBefore.length > 0 &&
-      !/[\s
-]$/.test(dictationBaseBefore) &&
-      inserted.length > 0 &&
-      !/^[\s
-]/.test(inserted);
-    const needsTrailingSpace =
-      dictationBaseAfter.length > 0 &&
-      !/^[\s
-]/.test(dictationBaseAfter) &&
-      inserted.length > 0 &&
-      !/[\s
-]$/.test(inserted);
-
-    const combined =
-      dictationBaseBefore +
-      (needsLeadingSpace ? ' ' : '') +
-      inserted +
-      (needsTrailingSpace ? ' ' : '') +
-      dictationBaseAfter;
+    const displayVal = interim.trim()
+      ? appendSpokenChunk(committedText, interim)
+      : committedText;
 
     isApplyingSpeech = true;
-    textarea.value = combined;
-    const caretPos = dictationBaseBefore.length + (needsLeadingSpace ? 1 : 0) + inserted.length;
-    try { textarea.setSelectionRange(caretPos, caretPos); } catch (_) {}
+    textarea.value = displayVal;
+    textarea.scrollTop = textarea.scrollHeight;
     isApplyingSpeech = false;
   };
 
@@ -2560,8 +2536,6 @@ function applyThemeAndSettings() {
   document.getElementById('setting-show-elapsed').checked = Boolean(state.settings.showElapsedCounter);
   document.getElementById('setting-neglected-days').value = String(getNeglectedThreshold());
 
-  const themeLabel = document.getElementById('settings-theme-toggle-label');
-  if (themeLabel) themeLabel.textContent = `Background & Theme • ${themeObj.name}`;
   renderThemeSwatches();
   BgAnimator.configure(themeObj.id, Boolean(state.settings.motionEnabled));
 }
@@ -3443,7 +3417,6 @@ function initEventListeners() {
   document.getElementById('tab-priority').addEventListener('click', () => setActiveTab('priority'));
   document.getElementById('tab-groups').addEventListener('click', () => setActiveTab('groups'));
   document.getElementById('tab-neglected').addEventListener('click', () => setActiveTab('neglected'));
-  document.getElementById('tab-answered').addEventListener('click', () => setActiveTab('answered'));
 
   // Reorder toggles & Group Sort Mode picker
   document.getElementById('btn-priority-reorder').addEventListener('click', () => {
@@ -3662,7 +3635,19 @@ function initEventListeners() {
     render();
   });
 
-  // Live dynamic birthday labels on Quick Info, Child & Grandchild modals
+  // Live auto-fill & dynamic birthday labels across modals
+  document.getElementById('prayer-title-input').addEventListener('input', (e) => {
+    if (!prayerNameManuallyEdited) {
+      document.getElementById('prayer-person-name-input').value = e.target.value;
+    }
+    updatePrayerBirthdayLabels();
+  });
+  document.getElementById('prayer-person-name-input').addEventListener('input', () => {
+    prayerNameManuallyEdited = true;
+    updatePrayerBirthdayLabels();
+  });
+  document.getElementById('prayer-spouse-name-input').addEventListener('input', updatePrayerBirthdayLabels);
+
   document.getElementById('quick-person-name-input').addEventListener('input', updateQuickInfoBirthdayLabels);
   document.getElementById('quick-spouse-name-input').addEventListener('input', updateQuickInfoBirthdayLabels);
 
@@ -3671,33 +3656,16 @@ function initEventListeners() {
 
   document.getElementById('grandchild-name-input').addEventListener('input', updateGrandchildBirthdayLabel);
 
-  // Collapsible Group, Date & Title inside Prayer modal
-  document.getElementById('btn-toggle-prayer-meta-form').addEventListener('click', () => {
-    const btn = document.getElementById('btn-toggle-prayer-meta-form');
-    const body = document.getElementById('prayer-meta-form-body');
+  // Collapsible Additional Info toggles inside Prayer & Child modals (with smooth auto-scroll)
+  document.getElementById('btn-toggle-prayer-info-form').addEventListener('click', () => {
+    const btn = document.getElementById('btn-toggle-prayer-info-form');
+    const body = document.getElementById('prayer-info-form-body');
     const isOpen = btn.getAttribute('aria-expanded') === 'true';
     btn.setAttribute('aria-expanded', String(!isOpen));
     body.classList.toggle('hidden', isOpen);
-  });
-
-  // Expand / Shrink toggles for prayer textareas
-  document.querySelectorAll('[data-expand-target]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const ta = document.getElementById(btn.dataset.expandTarget);
-      if (!ta) return;
-      const expanded = ta.classList.toggle('is-expanded');
-      btn.textContent = expanded ? 'Shrink' : 'Expand';
-      btn.setAttribute('aria-pressed', String(expanded));
-    });
-  });
-
-  // Collapsible Background & Theme inside Settings
-  document.getElementById('btn-toggle-settings-theme').addEventListener('click', () => {
-    const btn = document.getElementById('btn-toggle-settings-theme');
-    const grid = document.getElementById('theme-grid');
-    const isOpen = btn.getAttribute('aria-expanded') === 'true';
-    btn.setAttribute('aria-expanded', String(!isOpen));
-    grid.classList.toggle('hidden', isOpen);
+    if (!isOpen) {
+      requestAnimationFrame(() => body.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    }
   });
 
   document.getElementById('btn-toggle-child-info-form').addEventListener('click', () => {
@@ -3719,6 +3687,10 @@ function initEventListeners() {
     const dateCreated = document.getElementById('prayer-date-input').value || todayStr();
     const title = document.getElementById('prayer-title-input').value.trim();
     const text = document.getElementById('prayer-text-input').value.trim();
+    const personName = document.getElementById('prayer-person-name-input').value.trim();
+    const birthday = document.getElementById('prayer-birthday-input').value.trim();
+    const spouseName = document.getElementById('prayer-spouse-name-input').value.trim();
+    const spouseBirthday = document.getElementById('prayer-spouse-birthday-input').value.trim();
     const isPriority = document.getElementById('prayer-priority-check').checked;
     const hideElapsed = document.getElementById('prayer-hide-elapsed-check').checked;
     if (!title || !groupId) return;
@@ -3730,6 +3702,10 @@ function initEventListeners() {
         p.dateCreated = dateCreated;
         p.title = title;
         p.text = text;
+        p.personName = personName;
+        p.birthday = birthday;
+        p.spouseName = spouseName;
+        p.spouseBirthday = spouseBirthday;
         p.isPriority = p.isAnswered ? false : isPriority;
         p.hideElapsed = hideElapsed;
       }
@@ -3741,10 +3717,10 @@ function initEventListeners() {
         id: uid(),
         groupId,
         title,
-        personName: title,
-        birthday: '',
-        spouseName: '',
-        spouseBirthday: '',
+        personName,
+        birthday,
+        spouseName,
+        spouseBirthday,
         dateCreated,
         elapsedStartDate: '',
         lastPrayedDate: todayStr(),
@@ -3998,6 +3974,12 @@ function initEventListeners() {
     showToast('Promoted to standalone prayer');
   });
 
+  // Collapsible Answered Prayers Archive Tile (Two-Level)
+  document.getElementById('btn-toggle-answered-archive').addEventListener('click', () => {
+    answeredArchiveOpen = !answeredArchiveOpen;
+    if (!answeredArchiveOpen) answeredArchiveGroupId = null;
+    renderAnsweredArchive();
+  });
 
   // Pray Now toggle for showing/hiding answered numbered lines (Parent or Child)
   document.getElementById('btn-pray-now-toggle-answered').addEventListener('click', () => {
