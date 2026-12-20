@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v5) - Offline-First Prayer Journal PWA
+   The Intercessor (v6) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -40,6 +40,9 @@ let activeGroupId = null;
 let groupFilter = 'active';
 const expandedAdditional = new Set();
 const expandedAnswered = new Set();
+const expandedParentInfo = new Set();
+const expandedChildren = new Set();
+const expandedChildInfo = new Set();
 let savedScrollY = 0;
 let pendingImportData = null;
 let pendingThanksImport = null;
@@ -113,11 +116,27 @@ function normalizeGroup(g) {
   };
 }
 
+function normalizeChild(c) {
+  return {
+    id: (c && c.id) || uid(),
+    name: String((c && c.name) || 'Child').trim() || 'Child',
+    birthday: String((c && c.birthday) || '').trim(),
+    spouseName: String((c && c.spouseName) || '').trim(),
+    spouseBirthday: String((c && c.spouseBirthday) || '').trim(),
+    theirChildren: String((c && c.theirChildren) || '').trim(),
+    prayerText: String((c && c.prayerText) || '')
+  };
+}
+
 function normalizePrayer(p, idx = 0) {
   return {
     id: p.id || uid(),
     groupId: p.groupId || '',
     title: String(p.title || 'Untitled Prayer'),
+    personName: String(p.personName || '').trim(),
+    birthday: String(p.birthday || '').trim(),
+    spouseName: String(p.spouseName || '').trim(),
+    spouseBirthday: String(p.spouseBirthday || '').trim(),
     dateCreated: isValidDateStr(p.dateCreated) ? p.dateCreated : todayStr(),
     elapsedStartDate: isValidDateStr(p.elapsedStartDate) ? p.elapsedStartDate : '',
     lastPrayedDate: isValidDateStr(p.lastPrayedDate) ? p.lastPrayedDate : todayStr(),
@@ -128,6 +147,7 @@ function normalizePrayer(p, idx = 0) {
     hideElapsed: Boolean(p.hideElapsed),
     isAnswered: Boolean(p.isAnswered),
     answeredDate: isValidDateStr(p.answeredDate) ? p.answeredDate : '',
+    children: Array.isArray(p.children) ? p.children.map(normalizeChild) : [],
     additionalRequests: Array.isArray(p.additionalRequests)
       ? p.additionalRequests.map((a) => ({
           id: a.id || uid(),
@@ -964,12 +984,82 @@ function renderGroupDetail(group) {
   });
 }
 
+function hasParentAdditionalInfo(prayer) {
+  return Boolean(
+    (prayer.personName && prayer.personName.trim()) ||
+    (prayer.birthday && prayer.birthday.trim()) ||
+    (prayer.spouseName && prayer.spouseName.trim()) ||
+    (prayer.spouseBirthday && prayer.spouseBirthday.trim())
+  );
+}
+
+function hasChildAdditionalInfo(child) {
+  return Boolean(
+    (child.birthday && child.birthday.trim()) ||
+    (child.spouseName && child.spouseName.trim()) ||
+    (child.spouseBirthday && child.spouseBirthday.trim()) ||
+    (child.theirChildren && child.theirChildren.trim())
+  );
+}
+
+function renderParentInfoHtml(prayer) {
+  const items = [];
+  if (prayer.personName && prayer.personName.trim()) {
+    items.push({ label: 'Name', value: prayer.personName.trim() });
+  }
+  if (prayer.birthday && prayer.birthday.trim()) {
+    items.push({ label: 'Birthday', value: prayer.birthday.trim() });
+  }
+  if (prayer.spouseName && prayer.spouseName.trim()) {
+    items.push({ label: "Spouse's Name", value: prayer.spouseName.trim() });
+  }
+  if (prayer.spouseBirthday && prayer.spouseBirthday.trim()) {
+    items.push({ label: "Spouse's Birthday", value: prayer.spouseBirthday.trim() });
+  }
+  if (items.length === 0) {
+    return `<p class="small-muted">No additional info added yet. Tap <strong>Edit Info</strong> to add Name, Spouse, or Birthdays.</p>`;
+  }
+  return `<div class="info-detail-grid">${items
+    .map(
+      (it) => `<div class="info-detail-item"><span class="info-detail-label">${escapeHtml(it.label)}</span><span class="info-detail-value">${escapeHtml(it.value)}</span></div>`
+    )
+    .join('')}</div>`;
+}
+
+function renderChildInfoHtml(child) {
+  const items = [];
+  if (child.birthday && child.birthday.trim()) {
+    items.push({ label: 'Birthday', value: child.birthday.trim(), full: false });
+  }
+  if (child.spouseName && child.spouseName.trim()) {
+    items.push({ label: "Spouse's Name", value: child.spouseName.trim(), full: false });
+  }
+  if (child.spouseBirthday && child.spouseBirthday.trim()) {
+    items.push({ label: "Spouse's Birthday", value: child.spouseBirthday.trim(), full: false });
+  }
+  if (child.theirChildren && child.theirChildren.trim()) {
+    items.push({ label: 'Their Children', value: child.theirChildren.trim(), full: true });
+  }
+  if (items.length === 0) {
+    return `<p class="small-muted">No additional info added yet. Tap <strong>Edit Info</strong> to add Birthday, Spouse, or Their Children.</p>`;
+  }
+  return `<div class="info-detail-grid">${items
+    .map(
+      (it) => `<div class="info-detail-item ${it.full ? 'full-span' : ''}"><span class="info-detail-label">${escapeHtml(it.label)}</span><span class="info-detail-value">${escapeHtml(it.value)}</span></div>`
+    )
+    .join('')}</div>`;
+}
+
 function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false) {
   const group = getGroupById(prayer.groupId);
   const showElapsed = state.settings.showElapsedCounter && !prayer.hideElapsed;
   const elapsedText = formatElapsedLabel(prayer);
   const addExpanded = expandedAdditional.has(prayer.id);
   const ansExpanded = expandedAnswered.has(prayer.id);
+  const infoExpanded = expandedParentInfo.has(prayer.id);
+  const childrenExpanded = expandedChildren.has(prayer.id);
+  const childrenList = Array.isArray(prayer.children) ? prayer.children : [];
+  const hasInfo = hasParentAdditionalInfo(prayer);
   const daysSincePrayed = getDaysSincePrayed(prayer);
   const prayedToday = !prayer.isAnswered && prayer.lastPrayedDate === todayStr();
 
@@ -1014,6 +1104,12 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
           ? `<button class="btn btn-prayed btn-sm ${prayedToday ? 'prayed-today' : ''}" data-action="mark-prayed">${prayedToday ? '&#10003; Prayed Today' : 'Prayed'}</button>`
           : ''
       }
+      <button class="btn btn-secondary btn-sm" data-action="toggle-children">
+        Children <span class="count-pill">${childrenList.length}</span>
+      </button>
+      <button class="btn btn-secondary btn-sm" data-action="toggle-parent-info">
+        Additional Info ${hasInfo ? '<span class="info-dot-pill" aria-hidden="true"></span>' : ''}
+      </button>
       <button class="btn btn-secondary btn-sm" data-action="toggle-additional">
         Additional Requests <span class="count-pill">${prayer.additionalRequests.length}</span>
       </button>
@@ -1022,6 +1118,62 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
       </button>
       <button class="btn btn-ghost btn-sm" data-action="edit-prayer">Edit</button>
       ${isNeglectedView ? `<button class="btn btn-danger btn-sm" data-action="delete-prayer-quick">Delete</button>` : ''}
+    </div>
+
+    <!-- Additional Info Panel (Parent) -->
+    <div class="sub-panel ${infoExpanded ? '' : 'hidden'}" data-panel="parent-info">
+      <div class="sub-panel-header">
+        <h4>Additional Info</h4>
+        <button class="btn btn-secondary btn-sm" data-action="edit-parent-info">Edit Info</button>
+      </div>
+      ${renderParentInfoHtml(prayer)}
+    </div>
+
+    <!-- Children Sublist Panel -->
+    <div class="sub-panel ${childrenExpanded ? '' : 'hidden'}" data-panel="children">
+      <div class="sub-panel-header">
+        <h4>Children (${childrenList.length})</h4>
+        <button class="btn btn-primary btn-sm" data-action="add-child">+ Add Child</button>
+      </div>
+      <div class="sub-list child-list">
+        ${
+          childrenList.length === 0
+            ? `<p class="small-muted">No children added yet. Tap "+ Add Child" to add a child's name, prayer request, and optional family details.</p>`
+            : childrenList
+                .map((child) => {
+                  const childInfoOpen = expandedChildInfo.has(child.id);
+                  const childHasInfo = hasChildAdditionalInfo(child);
+                  const childPrayerFormatted = formatPrayerTextHtml(child.prayerText, false);
+                  return `
+          <div class="child-card" data-child-id="${escapeHtml(child.id)}">
+            <div class="child-card-header">
+              <h5 class="child-card-name">${escapeHtml(child.name)}</h5>
+              <div class="child-card-actions">
+                <button class="btn btn-pray btn-sm" data-action="pray-child" data-child-id="${escapeHtml(child.id)}">Pray Now</button>
+                <button class="btn btn-secondary btn-sm" data-action="toggle-child-info" data-child-id="${escapeHtml(child.id)}">
+                  Additional Info ${childHasInfo ? '<span class="info-dot-pill" aria-hidden="true"></span>' : ''}
+                </button>
+                <button class="btn btn-ghost btn-sm" data-action="edit-child" data-child-id="${escapeHtml(child.id)}">Edit</button>
+                <button class="btn btn-danger btn-sm" data-action="delete-child" data-child-id="${escapeHtml(child.id)}">Delete</button>
+              </div>
+            </div>
+            <div class="child-prayer-box">
+              <div class="prayer-request-box-label">Prayer Request</div>
+              <div class="prayer-request-text ${child.prayerText.trim() ? '' : 'empty'}">${child.prayerText.trim() ? childPrayerFormatted.html : 'No prayer details entered yet. Tap Edit to write or dictate.'}</div>
+            </div>
+            <div class="child-info-panel ${childInfoOpen ? '' : 'hidden'}" data-child-info-panel="${escapeHtml(child.id)}">
+              <div class="sub-panel-header">
+                <h4>Additional Info</h4>
+                <button class="btn btn-secondary btn-sm" data-action="edit-child-info" data-child-id="${escapeHtml(child.id)}">Edit Info</button>
+              </div>
+              ${renderChildInfoHtml(child)}
+            </div>
+          </div>
+        `;
+                })
+                .join('')
+        }
+      </div>
     </div>
 
     <!-- Additional Requests Panel -->
@@ -1122,6 +1274,41 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
       }
     } else if (action === 'edit-prayer') {
       openPrayerModal(prayer);
+    } else if (action === 'toggle-parent-info') {
+      if (expandedParentInfo.has(prayer.id)) expandedParentInfo.delete(prayer.id);
+      else expandedParentInfo.add(prayer.id);
+      render();
+    } else if (action === 'edit-parent-info') {
+      openParentInfoModal(prayer);
+    } else if (action === 'toggle-children') {
+      if (expandedChildren.has(prayer.id)) expandedChildren.delete(prayer.id);
+      else expandedChildren.add(prayer.id);
+      render();
+    } else if (action === 'add-child') {
+      openChildModal(prayer.id, null, false);
+    } else if (action === 'pray-child') {
+      const ch = (prayer.children || []).find((c) => c.id === btn.dataset.childId);
+      if (ch) openPrayNowForChild(prayer, ch);
+    } else if (action === 'toggle-child-info') {
+      const cid = btn.dataset.childId;
+      if (expandedChildInfo.has(cid)) expandedChildInfo.delete(cid);
+      else expandedChildInfo.add(cid);
+      render();
+    } else if (action === 'edit-child') {
+      const ch = (prayer.children || []).find((c) => c.id === btn.dataset.childId);
+      if (ch) openChildModal(prayer.id, ch, false);
+    } else if (action === 'edit-child-info') {
+      const ch = (prayer.children || []).find((c) => c.id === btn.dataset.childId);
+      if (ch) openChildModal(prayer.id, ch, true);
+    } else if (action === 'delete-child') {
+      const ch = (prayer.children || []).find((c) => c.id === btn.dataset.childId);
+      if (ch && confirm(`Delete "${ch.name}" from ${prayer.title}'s Children list?`)) {
+        prayer.children = (prayer.children || []).filter((c) => c.id !== ch.id);
+        expandedChildInfo.delete(ch.id);
+        saveState();
+        render();
+        showToast('Child removed');
+      }
     } else if (action === 'toggle-additional') {
       if (expandedAdditional.has(prayer.id)) expandedAdditional.delete(prayer.id);
       else expandedAdditional.add(prayer.id);
@@ -1228,6 +1415,41 @@ function openPrayNow(prayer) {
     addWrap.classList.add('hidden');
     addList.innerHTML = '';
   }
+
+  applyPrayFontSize();
+  document.getElementById('pray-now-body').scrollTop = 0;
+  overlay.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function openPrayNowForChild(parentPrayer, child) {
+  savedScrollY = window.scrollY;
+  currentPrayNowPrayerId = parentPrayer.id;
+  prayNowShowAnsweredLines = false;
+
+  const overlay = document.getElementById('pray-now-overlay');
+  const group = getGroupById(parentPrayer.groupId);
+
+  document.getElementById('pray-now-title').textContent = child.name;
+
+  const metaParts = [];
+  if (group) metaParts.push(group.title);
+  metaParts.push(`Child of ${parentPrayer.title}`);
+  document.getElementById('pray-now-submeta').textContent = metaParts.join('  •  ');
+
+  const textEl = document.getElementById('pray-now-text');
+  const toggleWrap = document.getElementById('pray-now-answered-toggle-wrap');
+  toggleWrap.classList.add('hidden');
+
+  if (!child.prayerText.trim()) {
+    textEl.textContent = '(No prayer text entered yet)';
+  } else {
+    const formatted = formatPrayerTextHtml(child.prayerText, false);
+    textEl.innerHTML = formatted.html;
+  }
+
+  document.getElementById('pray-now-additional-wrap').classList.add('hidden');
+  document.getElementById('pray-now-additional-list').innerHTML = '';
 
   applyPrayFontSize();
   document.getElementById('pray-now-body').scrollTop = 0;
@@ -1601,14 +1823,69 @@ function openPrayerModal(prayer, defaultGroupId = null, defaultPriority = false)
   document.getElementById('prayer-date-input').value = isEdit ? prayer.dateCreated : todayStr();
   document.getElementById('prayer-title-input').value = isEdit ? prayer.title : '';
   document.getElementById('prayer-text-input').value = isEdit ? prayer.text : '';
+  document.getElementById('prayer-person-name-input').value = isEdit ? (prayer.personName || '') : '';
+  document.getElementById('prayer-birthday-input').value = isEdit ? (prayer.birthday || '') : '';
+  document.getElementById('prayer-spouse-name-input').value = isEdit ? (prayer.spouseName || '') : '';
+  document.getElementById('prayer-spouse-birthday-input').value = isEdit ? (prayer.spouseBirthday || '') : '';
   document.getElementById('prayer-priority-check').checked = isEdit ? prayer.isPriority : defaultPriority;
   document.getElementById('prayer-hide-elapsed-check').checked = isEdit ? prayer.hideElapsed : false;
+
+  // Keep Additional Info collapsed by default when opening modal
+  const infoToggleBtn = document.getElementById('btn-toggle-prayer-info-form');
+  const infoBody = document.getElementById('prayer-info-form-body');
+  infoToggleBtn.setAttribute('aria-expanded', 'false');
+  infoBody.classList.add('hidden');
+  const hasSavedInfo = isEdit && hasParentAdditionalInfo(prayer);
+  infoToggleBtn.firstElementChild.textContent = hasSavedInfo
+    ? '+ Additional Info (Name, Spouse & Birthdays • Saved)'
+    : '+ Additional Info (Name, Spouse & Birthdays)';
 
   const delBtn = document.getElementById('btn-delete-prayer-in-modal');
   delBtn.classList.toggle('hidden', !isEdit);
 
   openModal('modal-prayer');
   setTimeout(() => document.getElementById('prayer-title-input').focus(), 50);
+}
+
+function openParentInfoModal(prayer) {
+  document.getElementById('parent-info-prayer-id').value = prayer.id;
+  document.getElementById('parent-info-subtitle').textContent = `Family details & birthdays for "${prayer.title}" (leave any field blank to hide it).`;
+  document.getElementById('quick-person-name-input').value = prayer.personName || '';
+  document.getElementById('quick-birthday-input').value = prayer.birthday || '';
+  document.getElementById('quick-spouse-name-input').value = prayer.spouseName || '';
+  document.getElementById('quick-spouse-birthday-input').value = prayer.spouseBirthday || '';
+  openModal('modal-parent-info');
+  setTimeout(() => document.getElementById('quick-person-name-input').focus(), 50);
+}
+
+function openChildModal(prayerId, child, expandInfo = false) {
+  const isEdit = Boolean(child);
+  document.getElementById('modal-child-heading').textContent = isEdit ? 'Edit Child' : 'Add Child';
+  document.getElementById('child-prayer-id').value = prayerId;
+  document.getElementById('child-edit-id').value = isEdit ? child.id : '';
+  document.getElementById('child-name-input').value = isEdit ? child.name : '';
+  document.getElementById('child-prayer-input').value = isEdit ? child.prayerText : '';
+  document.getElementById('child-birthday-input').value = isEdit ? (child.birthday || '') : '';
+  document.getElementById('child-spouse-name-input').value = isEdit ? (child.spouseName || '') : '';
+  document.getElementById('child-spouse-birthday-input').value = isEdit ? (child.spouseBirthday || '') : '';
+  document.getElementById('child-their-children-input').value = isEdit ? (child.theirChildren || '') : '';
+
+  const infoToggleBtn = document.getElementById('btn-toggle-child-info-form');
+  const infoBody = document.getElementById('child-info-form-body');
+  infoToggleBtn.setAttribute('aria-expanded', String(Boolean(expandInfo)));
+  infoBody.classList.toggle('hidden', !expandInfo);
+  const hasSavedInfo = isEdit && hasChildAdditionalInfo(child);
+  infoToggleBtn.firstElementChild.textContent = hasSavedInfo
+    ? '+ Additional Info (Birthday, Spouse & Their Children • Saved)'
+    : '+ Additional Info (Birthday, Spouse & Their Children)';
+
+  openModal('modal-child');
+  setTimeout(() => {
+    const focusEl = expandInfo
+      ? document.getElementById('child-birthday-input')
+      : document.getElementById('child-name-input');
+    focusEl.focus();
+  }, 50);
 }
 
 function openAdditionalModal(prayerId, item) {
@@ -2533,6 +2810,10 @@ function buildImportDataset(sheets) {
         id: uid(),
         groupId: group.id,
         title: title || text.slice(0, 50),
+        personName: '',
+        birthday: '',
+        spouseName: '',
+        spouseBirthday: '',
         dateCreated,
         elapsedStartDate: '',
         lastPrayedDate: todayStr(),
@@ -2543,6 +2824,7 @@ function buildImportDataset(sheets) {
         hideElapsed: false,
         isAnswered,
         answeredDate,
+        children: [],
         additionalRequests,
         answeredPrayers
       });
@@ -3053,6 +3335,23 @@ function initEventListeners() {
     render();
   });
 
+  // Collapsible Additional Info toggles inside Prayer & Child modals
+  document.getElementById('btn-toggle-prayer-info-form').addEventListener('click', () => {
+    const btn = document.getElementById('btn-toggle-prayer-info-form');
+    const body = document.getElementById('prayer-info-form-body');
+    const isOpen = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!isOpen));
+    body.classList.toggle('hidden', isOpen);
+  });
+
+  document.getElementById('btn-toggle-child-info-form').addEventListener('click', () => {
+    const btn = document.getElementById('btn-toggle-child-info-form');
+    const body = document.getElementById('child-info-form-body');
+    const isOpen = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!isOpen));
+    body.classList.toggle('hidden', isOpen);
+  });
+
   // Form: Prayer
   document.getElementById('form-prayer').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -3061,6 +3360,10 @@ function initEventListeners() {
     const dateCreated = document.getElementById('prayer-date-input').value || todayStr();
     const title = document.getElementById('prayer-title-input').value.trim();
     const text = document.getElementById('prayer-text-input').value.trim();
+    const personName = document.getElementById('prayer-person-name-input').value.trim();
+    const birthday = document.getElementById('prayer-birthday-input').value.trim();
+    const spouseName = document.getElementById('prayer-spouse-name-input').value.trim();
+    const spouseBirthday = document.getElementById('prayer-spouse-birthday-input').value.trim();
     const isPriority = document.getElementById('prayer-priority-check').checked;
     const hideElapsed = document.getElementById('prayer-hide-elapsed-check').checked;
     if (!title || !groupId) return;
@@ -3072,6 +3375,10 @@ function initEventListeners() {
         p.dateCreated = dateCreated;
         p.title = title;
         p.text = text;
+        p.personName = personName;
+        p.birthday = birthday;
+        p.spouseName = spouseName;
+        p.spouseBirthday = spouseBirthday;
         p.isPriority = p.isAnswered ? false : isPriority;
         p.hideElapsed = hideElapsed;
       }
@@ -3083,6 +3390,10 @@ function initEventListeners() {
         id: uid(),
         groupId,
         title,
+        personName,
+        birthday,
+        spouseName,
+        spouseBirthday,
         dateCreated,
         elapsedStartDate: '',
         lastPrayedDate: todayStr(),
@@ -3093,6 +3404,7 @@ function initEventListeners() {
         hideElapsed,
         isAnswered: false,
         answeredDate: '',
+        children: [],
         additionalRequests: [],
         answeredPrayers: []
       });
@@ -3100,6 +3412,68 @@ function initEventListeners() {
     }
     saveState();
     closeModal('modal-prayer');
+    render();
+  });
+
+  // Form: Quick Edit Parent Additional Info
+  document.getElementById('form-parent-info').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prayerId = document.getElementById('parent-info-prayer-id').value;
+    const p = getPrayerById(prayerId);
+    if (!p) return;
+    p.personName = document.getElementById('quick-person-name-input').value.trim();
+    p.birthday = document.getElementById('quick-birthday-input').value.trim();
+    p.spouseName = document.getElementById('quick-spouse-name-input').value.trim();
+    p.spouseBirthday = document.getElementById('quick-spouse-birthday-input').value.trim();
+    expandedParentInfo.add(p.id);
+    saveState();
+    closeModal('modal-parent-info');
+    render();
+    showToast('Additional info saved');
+  });
+
+  // Form: Add / Edit Child
+  document.getElementById('form-child').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const prayerId = document.getElementById('child-prayer-id').value;
+    const editId = document.getElementById('child-edit-id').value;
+    const name = document.getElementById('child-name-input').value.trim();
+    const prayerText = document.getElementById('child-prayer-input').value.trim();
+    const birthday = document.getElementById('child-birthday-input').value.trim();
+    const spouseName = document.getElementById('child-spouse-name-input').value.trim();
+    const spouseBirthday = document.getElementById('child-spouse-birthday-input').value.trim();
+    const theirChildren = document.getElementById('child-their-children-input').value.trim();
+    const prayer = getPrayerById(prayerId);
+    if (!prayer || !name) return;
+
+    if (!Array.isArray(prayer.children)) prayer.children = [];
+
+    if (editId) {
+      const existing = prayer.children.find((c) => c.id === editId);
+      if (existing) {
+        existing.name = name;
+        existing.prayerText = prayerText;
+        existing.birthday = birthday;
+        existing.spouseName = spouseName;
+        existing.spouseBirthday = spouseBirthday;
+        existing.theirChildren = theirChildren;
+      }
+      showToast('Child updated');
+    } else {
+      prayer.children.push({
+        id: uid(),
+        name,
+        birthday,
+        spouseName,
+        spouseBirthday,
+        theirChildren,
+        prayerText
+      });
+      showToast('Child added');
+    }
+    expandedChildren.add(prayer.id);
+    saveState();
+    closeModal('modal-child');
     render();
   });
 
@@ -3162,6 +3536,10 @@ function initEventListeners() {
       id: uid(),
       groupId: parent.groupId,
       title,
+      personName: '',
+      birthday: '',
+      spouseName: '',
+      spouseBirthday: '',
       dateCreated,
       elapsedStartDate: '',
       lastPrayedDate: todayStr(),
@@ -3172,6 +3550,7 @@ function initEventListeners() {
       hideElapsed: false,
       isAnswered: false,
       answeredDate: '',
+      children: [],
       additionalRequests: [],
       answeredPrayers: []
     });

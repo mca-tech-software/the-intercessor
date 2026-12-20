@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v5</span>
+          <span class="version-pill">v6</span>
         </div>
       </div>
       <div class="header-actions">
@@ -318,6 +318,36 @@
         <textarea id="prayer-text-input" class="text-area" rows="5" placeholder="Write or dictate your prayer request..."></textarea>
         <p id="mic-status-prayer-text-input" class="mic-status hidden"></p>
 
+        <!-- Collapsible Additional Info (Name, Spouse & Birthdays) -->
+        <div class="collapsible-form-section">
+          <button type="button" id="btn-toggle-prayer-info-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="prayer-info-form-body">
+            <span>+ Additional Info (Name, Spouse &amp; Birthdays)</span>
+            <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="prayer-info-form-body" class="collapsible-form-body hidden">
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="prayer-person-name-input">Name (optional)</label>
+                <input id="prayer-person-name-input" class="text-input" type="text" placeholder="Person's name (if different from Title)" maxlength="100" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="prayer-birthday-input">Birthday (optional)</label>
+                <input id="prayer-birthday-input" class="text-input" type="text" placeholder="e.g., Mar 12 or 3/12/1980" maxlength="40" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="prayer-spouse-name-input">Spouse's Name (optional)</label>
+                <input id="prayer-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="prayer-spouse-birthday-input">Spouse's Birthday (optional)</label>
+                <input id="prayer-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Oct 5 or 10/5/1982" maxlength="40" />
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="checkbox-stack">
           <label class="checkbox-row">
             <input type="checkbox" id="prayer-priority-check" />
@@ -335,6 +365,106 @@
             <button type="button" class="btn btn-secondary" data-close="modal-prayer">Cancel</button>
             <button type="submit" class="btn btn-primary">Save Prayer</button>
           </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Edit Parent Additional Info -->
+  <div id="modal-parent-info" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-parent-info-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-parent-info-heading">Additional Info</h3>
+        <button class="icon-btn modal-close" data-close="modal-parent-info" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-parent-info" class="modal-body">
+        <input type="hidden" id="parent-info-prayer-id" />
+        <p id="parent-info-subtitle" class="helper-note"></p>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="quick-person-name-input">Name (optional)</label>
+            <input id="quick-person-name-input" class="text-input" type="text" placeholder="Person's name" maxlength="100" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="quick-birthday-input">Birthday (optional)</label>
+            <input id="quick-birthday-input" class="text-input" type="text" placeholder="e.g., Mar 12 or 3/12/1980" maxlength="40" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field-group">
+            <label class="field-label" for="quick-spouse-name-input">Spouse's Name (optional)</label>
+            <input id="quick-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="quick-spouse-birthday-input">Spouse's Birthday (optional)</label>
+            <input id="quick-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Oct 5 or 10/5/1982" maxlength="40" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-parent-info">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Info</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Child -->
+  <div id="modal-child" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-child-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-child-heading">Add Child</h3>
+        <button class="icon-btn modal-close" data-close="modal-child" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-child" class="modal-body">
+        <input type="hidden" id="child-prayer-id" />
+        <input type="hidden" id="child-edit-id" />
+
+        <label class="field-label" for="child-name-input">Child's Name</label>
+        <input id="child-name-input" class="text-input" type="text" placeholder="Child's name" required maxlength="100" />
+
+        <div class="label-with-mic">
+          <label class="field-label" for="child-prayer-input">Prayer Request</label>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-list-target="child-prayer-input" title="Insert or continue numbered list">1. List</button>
+            <button type="button" class="btn btn-mic btn-sm" data-mic-target="child-prayer-input">
+              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+            </button>
+          </div>
+        </div>
+        <textarea id="child-prayer-input" class="text-area" rows="4" placeholder="Write or dictate prayer requests for this child..."></textarea>
+        <p id="mic-status-child-prayer-input" class="mic-status hidden"></p>
+
+        <!-- Collapsible Child Additional Info -->
+        <div class="collapsible-form-section">
+          <button type="button" id="btn-toggle-child-info-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="child-info-form-body">
+            <span>+ Additional Info (Birthday, Spouse &amp; Their Children)</span>
+            <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="child-info-form-body" class="collapsible-form-body hidden">
+            <div class="field-row">
+              <div class="field-group">
+                <label class="field-label" for="child-birthday-input">Child's Birthday (optional)</label>
+                <input id="child-birthday-input" class="text-input" type="text" placeholder="e.g., Jul 4 or 7/4/2002" maxlength="40" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="child-spouse-name-input">Spouse's Name (optional)</label>
+                <input id="child-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="child-spouse-birthday-input">Spouse's Birthday (optional)</label>
+              <input id="child-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Nov 18 or 11/18/2001" maxlength="40" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="child-their-children-input">Their Children (optional)</label>
+              <textarea id="child-their-children-input" class="text-area text-area-sm" rows="2" placeholder="Names and birthdays of their children (grandchildren), if applicable..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="modal-child">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Child</button>
         </div>
       </form>
     </div>
@@ -559,7 +689,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 5
+              <strong>The Intercessor</strong> &mdash; Version 6
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
