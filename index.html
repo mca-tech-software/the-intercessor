@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v6</span>
+          <span class="version-pill">v7</span>
         </div>
       </div>
       <div class="header-actions">
@@ -327,11 +327,11 @@
           <div id="prayer-info-form-body" class="collapsible-form-body hidden">
             <div class="field-row">
               <div class="field-group">
-                <label class="field-label" for="prayer-person-name-input">Name (optional)</label>
-                <input id="prayer-person-name-input" class="text-input" type="text" placeholder="Person's name (if different from Title)" maxlength="100" />
+                <label class="field-label" for="prayer-person-name-input">Name (auto-filled, editable)</label>
+                <input id="prayer-person-name-input" class="text-input" type="text" placeholder="Person's name" maxlength="100" />
               </div>
               <div class="field-group">
-                <label class="field-label" for="prayer-birthday-input">Birthday (optional)</label>
+                <label id="label-prayer-birthday" class="field-label" for="prayer-birthday-input">Birthday (optional)</label>
                 <input id="prayer-birthday-input" class="text-input" type="text" placeholder="e.g., Mar 12 or 3/12/1980" maxlength="40" />
               </div>
             </div>
@@ -341,7 +341,7 @@
                 <input id="prayer-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
               </div>
               <div class="field-group">
-                <label class="field-label" for="prayer-spouse-birthday-input">Spouse's Birthday (optional)</label>
+                <label id="label-prayer-spouse-birthday" class="field-label" for="prayer-spouse-birthday-input">Spouse's Birthday (optional)</label>
                 <input id="prayer-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Oct 5 or 10/5/1982" maxlength="40" />
               </div>
             </div>
@@ -382,11 +382,11 @@
         <p id="parent-info-subtitle" class="helper-note"></p>
         <div class="field-row">
           <div class="field-group">
-            <label class="field-label" for="quick-person-name-input">Name (optional)</label>
+            <label class="field-label" for="quick-person-name-input">Name (auto-filled, editable)</label>
             <input id="quick-person-name-input" class="text-input" type="text" placeholder="Person's name" maxlength="100" />
           </div>
           <div class="field-group">
-            <label class="field-label" for="quick-birthday-input">Birthday (optional)</label>
+            <label id="label-quick-birthday" class="field-label" for="quick-birthday-input">Birthday (optional)</label>
             <input id="quick-birthday-input" class="text-input" type="text" placeholder="e.g., Mar 12 or 3/12/1980" maxlength="40" />
           </div>
         </div>
@@ -396,7 +396,7 @@
             <input id="quick-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
           </div>
           <div class="field-group">
-            <label class="field-label" for="quick-spouse-birthday-input">Spouse's Birthday (optional)</label>
+            <label id="label-quick-spouse-birthday" class="field-label" for="quick-spouse-birthday-input">Spouse's Birthday (optional)</label>
             <input id="quick-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Oct 5 or 10/5/1982" maxlength="40" />
           </div>
         </div>
@@ -437,13 +437,13 @@
         <!-- Collapsible Child Additional Info -->
         <div class="collapsible-form-section">
           <button type="button" id="btn-toggle-child-info-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="child-info-form-body">
-            <span>+ Additional Info (Birthday, Spouse &amp; Their Children)</span>
+            <span>+ Additional Info (Birthday &amp; Spouse)</span>
             <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
           </button>
           <div id="child-info-form-body" class="collapsible-form-body hidden">
             <div class="field-row">
               <div class="field-group">
-                <label class="field-label" for="child-birthday-input">Child's Birthday (optional)</label>
+                <label id="label-child-birthday" class="field-label" for="child-birthday-input">Child's Birthday (optional)</label>
                 <input id="child-birthday-input" class="text-input" type="text" placeholder="e.g., Jul 4 or 7/4/2002" maxlength="40" />
               </div>
               <div class="field-group">
@@ -452,19 +452,58 @@
               </div>
             </div>
             <div class="field-group">
-              <label class="field-label" for="child-spouse-birthday-input">Spouse's Birthday (optional)</label>
+              <label id="label-child-spouse-birthday" class="field-label" for="child-spouse-birthday-input">Spouse's Birthday (optional)</label>
               <input id="child-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Nov 18 or 11/18/2001" maxlength="40" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="child-their-children-input">Their Children (optional)</label>
-              <textarea id="child-their-children-input" class="text-area text-area-sm" rows="2" placeholder="Names and birthdays of their children (grandchildren), if applicable..."></textarea>
             </div>
           </div>
         </div>
 
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close="modal-child">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Child</button>
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="btn-delete-child-in-modal" class="btn btn-danger hidden">Delete Child</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close="modal-child">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Child</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Grandchild (Their Children) -->
+  <div id="modal-grandchild" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-grandchild-heading">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="modal-grandchild-heading">Add Child</h3>
+        <button class="icon-btn modal-close" data-close="modal-grandchild" aria-label="Close">&times;</button>
+      </div>
+      <form id="form-grandchild" class="modal-body">
+        <input type="hidden" id="grandchild-prayer-id" />
+        <input type="hidden" id="grandchild-child-id" />
+        <input type="hidden" id="grandchild-edit-id" />
+
+        <label class="field-label" for="grandchild-name-input">Name</label>
+        <input id="grandchild-name-input" class="text-input" type="text" placeholder="Child's name" required maxlength="100" />
+
+        <label id="label-grandchild-birthday" class="field-label" for="grandchild-birthday-input">Birthday (optional)</label>
+        <input id="grandchild-birthday-input" class="text-input" type="text" placeholder="e.g., May 3 or 5/3/2018" maxlength="40" />
+
+        <div class="label-with-mic">
+          <label class="field-label" for="grandchild-note-input">Prayer Note (optional)</label>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-mic btn-sm" data-mic-target="grandchild-note-input">
+              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+            </button>
+          </div>
+        </div>
+        <textarea id="grandchild-note-input" class="text-area text-area-sm" rows="3" placeholder="Optional prayer note..."></textarea>
+        <p id="mic-status-grandchild-note-input" class="mic-status hidden"></p>
+
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="btn-delete-grandchild-in-modal" class="btn btn-danger hidden">Delete</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close="modal-grandchild">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
         </div>
       </form>
     </div>
@@ -496,9 +535,12 @@
         <textarea id="additional-text-input" class="text-area" rows="4" placeholder="Write or dictate the follow-up request..." required></textarea>
         <p id="mic-status-additional-text-input" class="mic-status hidden"></p>
 
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-close="modal-additional">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Request</button>
+        <div class="modal-footer modal-footer-split">
+          <button type="button" id="btn-delete-additional-in-modal" class="btn btn-danger hidden">Delete Request</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close="modal-additional">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Request</button>
+          </div>
         </div>
       </form>
     </div>
@@ -548,6 +590,8 @@
       <form id="form-answered" class="modal-body">
         <input type="hidden" id="answered-prayer-id" />
         <input type="hidden" id="answered-edit-id" />
+        <input type="hidden" id="answered-source-type" value="parent" />
+        <input type="hidden" id="answered-source-id" value="" />
 
         <div id="answered-subprayers-notice" class="info-banner hidden">
           This prayer still has active Additional Requests underneath it. Logging this answer keeps those sub-prayers active and untouched—you can leave them here or tap <strong>Promote</strong> on any of them to make them standalone prayers.
@@ -579,6 +623,11 @@
         </div>
         <textarea id="answered-explanation-input" class="text-area" rows="4" placeholder="Explain how God answered this prayer..."></textarea>
         <p id="mic-status-answered-explanation-input" class="mic-status hidden"></p>
+
+        <label id="answered-mark-child-wrap" class="checkbox-row hidden">
+          <input type="checkbox" id="answered-mark-child-check" checked />
+          <span id="answered-mark-child-label">Mark this child's prayer as Answered</span>
+        </label>
 
         <label id="answered-mark-parent-wrap" class="checkbox-row">
           <input type="checkbox" id="answered-mark-parent-check" checked />
@@ -689,7 +738,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 6
+              <strong>The Intercessor</strong> &mdash; Version 7
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
