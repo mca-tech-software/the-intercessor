@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v8</span>
+          <span class="version-pill">v9</span>
         </div>
       </div>
       <div class="header-actions">
@@ -243,20 +243,20 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-thanks-item-heading">Add Thankful Item</h3>
-        <button class="icon-btn modal-close" data-close="modal-thanks-item" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-thanks-item">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-thanks-item" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-thanks-item" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-thanks-item" class="modal-body">
         <input type="hidden" id="thanks-item-edit-id" />
         <div class="label-with-mic">
           <label class="field-label" for="thanks-item-text-input">What are you thankful for?</label>
-          <div class="field-toolbar-btns">
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="thanks-item-text-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
-          </div>
         </div>
         <textarea id="thanks-item-text-input" class="text-area" rows="4" placeholder="Write or dictate something you are thankful to God for..." required></textarea>
-        <p id="mic-status-thanks-item-text-input" class="mic-status hidden"></p>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-close="modal-thanks-item">Cancel</button>
           <button type="submit" class="btn btn-primary">Save</button>
@@ -270,8 +270,14 @@
     <div class="modal-card modal-sm">
       <div class="modal-header">
         <h3 id="modal-group-heading">New Prayer Group</h3>
-        <button class="icon-btn modal-close" data-close="modal-group" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-group">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-group" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-group" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-group" class="modal-body">
         <input type="hidden" id="group-edit-id" />
         <label class="field-label" for="group-title-input">Group Title</label>
@@ -289,8 +295,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-prayer-heading">New Prayer Request</h3>
-        <button class="icon-btn modal-close" data-close="modal-prayer" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-prayer">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-prayer" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-prayer" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-prayer" class="modal-body">
         <input type="hidden" id="prayer-edit-id" />
 
@@ -299,13 +311,9 @@
           <div class="field-toolbar-btns">
             <button type="button" class="btn btn-secondary btn-sm" data-expand-target="prayer-text-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="prayer-text-input" title="Insert or continue numbered list">1. List</button>
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="prayer-text-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
           </div>
         </div>
         <textarea id="prayer-text-input" class="text-area text-area-lg" rows="9" placeholder="Write or dictate your prayer request..."></textarea>
-        <p id="mic-status-prayer-text-input" class="mic-status hidden"></p>
 
         <!-- Collapsible Group, Date & Title (collapsed by default when editing) -->
         <div class="collapsible-form-section">
@@ -356,8 +364,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-parent-info-heading">Additional Info</h3>
-        <button class="icon-btn modal-close" data-close="modal-parent-info" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-parent-info">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-parent-info" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-parent-info" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-parent-info" class="modal-body">
         <input type="hidden" id="parent-info-prayer-id" />
         <p id="parent-info-subtitle" class="helper-note"></p>
@@ -394,8 +408,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-child-heading">Add Child</h3>
-        <button class="icon-btn modal-close" data-close="modal-child" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-child">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-child" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-child" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-child" class="modal-body">
         <input type="hidden" id="child-prayer-id" />
         <input type="hidden" id="child-edit-id" />
@@ -408,13 +428,9 @@
           <div class="field-toolbar-btns">
             <button type="button" class="btn btn-secondary btn-sm" data-expand-target="child-prayer-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="child-prayer-input" title="Insert or continue numbered list">1. List</button>
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="child-prayer-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
           </div>
         </div>
         <textarea id="child-prayer-input" class="text-area" rows="4" placeholder="Write or dictate prayer requests for this child..."></textarea>
-        <p id="mic-status-child-prayer-input" class="mic-status hidden"></p>
 
         <!-- Collapsible Child Additional Info -->
         <div class="collapsible-form-section">
@@ -456,8 +472,14 @@
     <div class="modal-card modal-sm">
       <div class="modal-header">
         <h3 id="modal-grandchild-heading">Add Child</h3>
-        <button class="icon-btn modal-close" data-close="modal-grandchild" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-grandchild">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-grandchild" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-grandchild" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-grandchild" class="modal-body">
         <input type="hidden" id="grandchild-prayer-id" />
         <input type="hidden" id="grandchild-child-id" />
@@ -471,14 +493,8 @@
 
         <div class="label-with-mic">
           <label class="field-label" for="grandchild-note-input">Prayer Note (optional)</label>
-          <div class="field-toolbar-btns">
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="grandchild-note-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
-          </div>
         </div>
         <textarea id="grandchild-note-input" class="text-area text-area-sm" rows="3" placeholder="Optional prayer note..."></textarea>
-        <p id="mic-status-grandchild-note-input" class="mic-status hidden"></p>
 
         <div class="modal-footer modal-footer-split">
           <button type="button" id="btn-delete-grandchild-in-modal" class="btn btn-danger hidden">Delete</button>
@@ -496,8 +512,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-additional-heading">Additional Request</h3>
-        <button class="icon-btn modal-close" data-close="modal-additional" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-additional">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-additional" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-additional" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-additional" class="modal-body">
         <input type="hidden" id="additional-prayer-id" />
         <input type="hidden" id="additional-edit-id" />
@@ -510,13 +532,9 @@
           <div class="field-toolbar-btns">
             <button type="button" class="btn btn-secondary btn-sm" data-expand-target="additional-text-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="additional-text-input" title="Insert or continue numbered list">1. List</button>
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="additional-text-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
           </div>
         </div>
         <textarea id="additional-text-input" class="text-area" rows="4" placeholder="Write or dictate the follow-up request..." required></textarea>
-        <p id="mic-status-additional-text-input" class="mic-status hidden"></p>
 
         <div class="modal-footer modal-footer-split">
           <button type="button" id="btn-delete-additional-in-modal" class="btn btn-danger hidden">Delete Request</button>
@@ -534,8 +552,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-promote-heading">Promote to Standalone Prayer</h3>
-        <button class="icon-btn modal-close" data-close="modal-promote" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-promote">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-promote" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-promote" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-promote" class="modal-body">
         <p class="helper-note">This pulls the sub-prayer out of the child list and creates its own parent Prayer Request in the same Group, carrying over its original date and text.</p>
         <input type="hidden" id="promote-prayer-id" />
@@ -568,8 +592,14 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-answered-heading">Log Answered Prayer</h3>
-        <button class="icon-btn modal-close" data-close="modal-answered" aria-label="Close">&times;</button>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-mic btn-sm modal-dictate-btn" data-modal-mic="modal-answered">
+            <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
+          </button>
+          <button class="icon-btn modal-close" data-close="modal-answered" aria-label="Close">&times;</button>
+        </div>
       </div>
+      <div id="mic-bar-modal-answered" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-answered" class="modal-body">
         <input type="hidden" id="answered-prayer-id" />
         <input type="hidden" id="answered-edit-id" />
@@ -599,13 +629,9 @@
           <label class="field-label" for="answered-explanation-input">Answer Explanation</label>
           <div class="field-toolbar-btns">
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="answered-explanation-input" title="Insert or continue numbered list">1. List</button>
-            <button type="button" class="btn btn-mic btn-sm" data-mic-target="answered-explanation-input">
-              <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
-            </button>
           </div>
         </div>
         <textarea id="answered-explanation-input" class="text-area" rows="4" placeholder="Explain how God answered this prayer..."></textarea>
-        <p id="mic-status-answered-explanation-input" class="mic-status hidden"></p>
 
         <label id="answered-mark-child-wrap" class="checkbox-row hidden">
           <input type="checkbox" id="answered-mark-child-check" checked />
@@ -726,7 +752,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 8
+              <strong>The Intercessor</strong> &mdash; Version 9
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>

@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v8) - Offline-First Prayer Journal PWA
+   The Intercessor (v9) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -62,11 +62,13 @@ let state = loadState();
 // Voice Dictation State
 let activeRecognition = null;
 let activeMicTargetId = null;
+let activeMicModalId = null;
 let isApplyingSpeech = false;
 let dictationBaseBefore = '';
 let dictationBaseAfter = '';
 let dictationCommittedSegment = '';
 const lastCursorPositions = new Map();
+const activeDictationTargets = new Map();
 
 // ==========================================================================
 // Persistence & Helpers
@@ -1998,11 +2000,19 @@ function openModal(id) {
   modal.classList.remove('hidden');
   const body = modal.querySelector('.modal-body');
   if (body) body.scrollTop = 0;
+  const micBar = document.getElementById(`mic-bar-${id}`);
+  if (micBar) {
+    micBar.classList.add('hidden');
+    micBar.classList.remove('is-listening');
+    micBar.textContent = '';
+  }
+  initDefaultDictationTarget(id);
   updateBodyScrollLock();
 }
 
 function closeModal(id) {
   stopDictation();
+  clearModalDictationHighlights(id);
   const modal = document.getElementById(id);
   if (modal) modal.classList.add('hidden');
   updateBodyScrollLock();
@@ -2382,11 +2392,106 @@ function appendSpokenChunk(baseText, rawChunk, prefixContext = '') {
   return text;
 }
 
+function getModalDictatableFields(modalId) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return [];
+  return Array.from(modal.querySelectorAll('input[type="text"], textarea')).filter(
+    (el) => !el.disabled && el.offsetParent !== null
+  );
+}
+
+function getFieldDisplayLabel(el) {
+  if (!el) return 'Field';
+  if (el.id) {
+    const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+    if (lbl && lbl.textContent) {
+      const cleaned = lbl.textContent
+        .replace(/\s*\([^)]*\)/g, '')
+        .trim();
+      if (cleaned) return cleaned;
+    }
+  }
+  return el.getAttribute('aria-label') || el.placeholder || 'Field';
+}
+
+function clearModalDictationHighlights(modalId) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return;
+  modal.querySelectorAll('.dictate-target-active, .dictate-target-listening').forEach((el) => {
+    el.classList.remove('dictate-target-active', 'dictate-target-listening');
+  });
+}
+
+function setModalDictationTarget(modalId, el) {
+  if (!modalId || !el) return;
+  if (activeRecognition && activeMicModalId === modalId && activeMicTargetId && activeMicTargetId !== el.id) {
+    pauseDictationForEdit(activeMicTargetId);
+  }
+  clearModalDictationHighlights(modalId);
+  activeDictationTargets.set(modalId, el.id);
+  el.classList.add('dictate-target-active');
+  if (activeRecognition && activeMicTargetId === el.id) {
+    el.classList.add('dictate-target-listening');
+  }
+}
+
+function initDefaultDictationTarget(modalId) {
+  const fields = getModalDictatableFields(modalId);
+  if (fields.length === 0) return;
+  const preferredOrder = {
+    'modal-prayer': ['prayer-text-input', 'prayer-title-input'],
+    'modal-group': ['group-title-input'],
+    'modal-parent-info': ['quick-birthday-input', 'quick-person-name-input'],
+    'modal-child': ['child-name-input', 'child-prayer-input'],
+    'modal-grandchild': ['grandchild-name-input'],
+    'modal-additional': ['additional-text-input'],
+    'modal-promote': ['promote-title-input', 'promote-text-input'],
+    'modal-answered': ['answered-explanation-input', 'answered-title-input'],
+    'modal-thanks-item': ['thanks-item-text-input']
+  };
+  const prefs = preferredOrder[modalId] || [];
+  let chosen = null;
+  for (const pid of prefs) {
+    const candidate = fields.find((f) => f.id === pid);
+    if (candidate) {
+      chosen = candidate;
+      break;
+    }
+  }
+  setModalDictationTarget(modalId, chosen || fields[0]);
+}
+
+function saveFieldCursor(el) {
+  if (!el || !el.id) return;
+  if (typeof el.selectionStart === 'number') {
+    lastCursorPositions.set(el.id, {
+      start: el.selectionStart,
+      end: typeof el.selectionEnd === 'number' ? el.selectionEnd : el.selectionStart
+    });
+  }
+}
+
+function setModalMicBar(modalId, message, isListening = false) {
+  const bar = document.getElementById(`mic-bar-${modalId}`);
+  if (!bar) return;
+  if (!message) {
+    bar.classList.add('hidden');
+    bar.classList.remove('is-listening');
+    bar.textContent = '';
+    return;
+  }
+  bar.textContent = message;
+  bar.classList.toggle('is-listening', Boolean(isListening));
+  bar.classList.remove('hidden');
+}
+
 function pauseDictationForEdit(targetId) {
   if (!activeRecognition || activeMicTargetId !== targetId) return;
   const rec = activeRecognition;
+  const modalId = activeMicModalId;
   activeRecognition = null;
   activeMicTargetId = null;
+  activeMicModalId = null;
 
   try {
     rec.onresult = null;
@@ -2395,38 +2500,55 @@ function pauseDictationForEdit(targetId) {
     rec.stop();
   } catch (_) {}
 
-  const btn = document.querySelector(`[data-mic-target="${targetId}"]`);
-  if (btn) {
-    btn.classList.remove('listening');
-    const lbl = btn.querySelector('.mic-label');
-    if (lbl) lbl.textContent = 'Dictate';
-  }
-  const statusEl = document.getElementById(`mic-status-${targetId}`);
-  if (statusEl) {
-    statusEl.textContent = 'Paused for editing — tap Dictate to resume.';
-    statusEl.classList.remove('hidden');
+  const fieldEl = document.getElementById(targetId);
+  if (fieldEl) fieldEl.classList.remove('dictate-target-listening');
+
+  if (modalId) {
+    const btn = document.querySelector(`[data-modal-mic="${modalId}"]`);
+    if (btn) {
+      btn.classList.remove('listening');
+      const lbl = btn.querySelector('.mic-label');
+      if (lbl) lbl.textContent = 'Dictate';
+    }
+    setModalMicBar(modalId, 'Paused for editing — tap Dictate to resume.', false);
   }
 }
 
-function toggleDictation(targetId, btnEl) {
-  if (activeRecognition && activeMicTargetId === targetId) {
+function toggleModalDictation(modalId, btnEl) {
+  if (activeRecognition && activeMicModalId === modalId) {
     stopDictation();
     return;
   }
   stopDictation();
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const statusEl = document.getElementById(`mic-status-${targetId}`);
-
   if (!SpeechRecognition) {
-    if (statusEl) {
-      statusEl.textContent = 'Web microphone is unavailable in this view. Tap the text box and use your device keyboard microphone to dictate.';
-      statusEl.classList.remove('hidden');
-    }
+    setModalMicBar(
+      modalId,
+      'Web microphone is unavailable in this view. Tap any field and use your keyboard microphone.',
+      false
+    );
     return;
   }
 
-  const textarea = document.getElementById(targetId);
+  // Resolve active target field for this modal (fallback to first visible text input/textarea)
+  let targetId = activeDictationTargets.get(modalId);
+  let fieldEl = targetId ? document.getElementById(targetId) : null;
+  if (!fieldEl || fieldEl.offsetParent === null || fieldEl.disabled) {
+    const fields = getModalDictatableFields(modalId);
+    fieldEl = fields[0] || null;
+  }
+  if (!fieldEl) {
+    setModalMicBar(modalId, 'Tap a text field first to dictate into it.', false);
+    return;
+  }
+
+  targetId = fieldEl.id;
+  setModalDictationTarget(modalId, fieldEl);
+
+  const isMultiLine = fieldEl.tagName === 'TEXTAREA';
+  const fieldLabel = getFieldDisplayLabel(fieldEl);
+
   const recognition = new SpeechRecognition();
   recognition.lang = 'en-US';
   recognition.continuous = true;
@@ -2434,25 +2556,43 @@ function toggleDictation(targetId, btnEl) {
 
   // Capture exact cursor/selection position (with mobile blur fallback) so dictation inserts at cursor
   const tracked = lastCursorPositions.get(targetId);
-  let startPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
-  let endPos = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : textarea.value.length;
-  if (tracked && document.activeElement !== textarea) {
-    startPos = Math.min(tracked.start, textarea.value.length);
-    endPos = Math.min(tracked.end, textarea.value.length);
+  let startPos = typeof fieldEl.selectionStart === 'number' ? fieldEl.selectionStart : fieldEl.value.length;
+  let endPos = typeof fieldEl.selectionEnd === 'number' ? fieldEl.selectionEnd : fieldEl.value.length;
+  if (tracked && document.activeElement !== fieldEl) {
+    startPos = Math.min(tracked.start, fieldEl.value.length);
+    endPos = Math.min(tracked.end, fieldEl.value.length);
   }
-  dictationBaseBefore = textarea.value.slice(0, startPos);
-  dictationBaseAfter = textarea.value.slice(endPos);
+  dictationBaseBefore = fieldEl.value.slice(0, startPos);
+  dictationBaseAfter = fieldEl.value.slice(endPos);
   dictationCommittedSegment = '';
   let lastCommittedIndex = 0;
 
   activeRecognition = recognition;
   activeMicTargetId = targetId;
+  activeMicModalId = modalId;
+
+  fieldEl.classList.add('dictate-target-listening');
   btnEl.classList.add('listening');
-  btnEl.querySelector('.mic-label').textContent = 'Stop';
-  if (statusEl) {
-    statusEl.textContent = 'Listening at cursor... say "new line" or "new item" for lists. Typing pauses dictation automatically.';
-    statusEl.classList.remove('hidden');
-  }
+  const lbl = btnEl.querySelector('.mic-label');
+  if (lbl) lbl.textContent = 'Stop';
+
+  setModalMicBar(
+    modalId,
+    isMultiLine
+      ? `Listening → ${fieldLabel} (say "new line" or "new item" for lists)`
+      : `Listening → ${fieldLabel}`,
+    true
+  );
+
+  const formatChunkForField = (baseSeg, piece) => {
+    if (isMultiLine) {
+      return appendSpokenChunk(baseSeg, piece, dictationBaseBefore);
+    }
+    const clean = String(piece || '').replace(/[\r\n]+/g, ' ').trim();
+    if (!clean) return baseSeg;
+    const needsSpace = baseSeg.length > 0 && !/\s$/.test(baseSeg);
+    return baseSeg + (needsSpace ? ' ' : '') + clean;
+  };
 
   recognition.onresult = (event) => {
     if (activeRecognition !== recognition) return;
@@ -2462,7 +2602,7 @@ function toggleDictation(targetId, btnEl) {
     for (let i = startIdx; i < event.results.length; i++) {
       const piece = event.results[i][0].transcript;
       if (event.results[i].isFinal) {
-        dictationCommittedSegment = appendSpokenChunk(dictationCommittedSegment, piece, dictationBaseBefore);
+        dictationCommittedSegment = formatChunkForField(dictationCommittedSegment, piece);
         lastCommittedIndex = i + 1;
       } else {
         interim += piece;
@@ -2470,7 +2610,7 @@ function toggleDictation(targetId, btnEl) {
     }
 
     const inserted = interim.trim()
-      ? appendSpokenChunk(dictationCommittedSegment, interim, dictationBaseBefore)
+      ? formatChunkForField(dictationCommittedSegment, interim)
       : dictationCommittedSegment;
 
     const needsLeadingSpace =
@@ -2492,22 +2632,23 @@ function toggleDictation(targetId, btnEl) {
       dictationBaseAfter;
 
     isApplyingSpeech = true;
-    textarea.value = combined;
+    fieldEl.value = combined;
     const caretPos = dictationBaseBefore.length + (needsLeadingSpace ? 1 : 0) + inserted.length;
     lastCursorPositions.set(targetId, { start: caretPos, end: caretPos });
-    try { textarea.setSelectionRange(caretPos, caretPos); } catch (_) {}
+    try { fieldEl.setSelectionRange(caretPos, caretPos); } catch (_) {}
+    fieldEl.dispatchEvent(new Event('input', { bubbles: true }));
     isApplyingSpeech = false;
   };
 
   recognition.onerror = (event) => {
     if (activeRecognition !== recognition) return;
-    if (statusEl) {
-      statusEl.textContent =
-        event.error === 'not-allowed'
-          ? 'Microphone permission was denied. You can also use your keyboard microphone.'
-          : 'Dictation paused. Tap Dictate again or use your keyboard microphone.';
-      statusEl.classList.remove('hidden');
-    }
+    setModalMicBar(
+      modalId,
+      event.error === 'not-allowed'
+        ? 'Microphone permission was denied. You can also use your keyboard microphone.'
+        : 'Dictation paused. Tap Dictate again or use your keyboard microphone.',
+      false
+    );
     stopDictation(false);
   };
 
@@ -2535,17 +2676,21 @@ function stopDictation(hideStatus = true) {
     } catch (_) {}
   }
   if (activeMicTargetId) {
-    const targetId = activeMicTargetId;
+    const fieldEl = document.getElementById(activeMicTargetId);
+    if (fieldEl) fieldEl.classList.remove('dictate-target-listening');
     activeMicTargetId = null;
-    const btn = document.querySelector(`[data-mic-target="${targetId}"]`);
+  }
+  if (activeMicModalId) {
+    const modalId = activeMicModalId;
+    activeMicModalId = null;
+    const btn = document.querySelector(`[data-modal-mic="${modalId}"]`);
     if (btn) {
       btn.classList.remove('listening');
       const lbl = btn.querySelector('.mic-label');
       if (lbl) lbl.textContent = 'Dictate';
     }
     if (hideStatus) {
-      const statusEl = document.getElementById(`mic-status-${targetId}`);
-      if (statusEl) statusEl.classList.add('hidden');
+      setModalMicBar(modalId, '', false);
     }
   }
 }
@@ -3624,34 +3769,45 @@ function initEventListeners() {
     showToast(`Imported ${count} thankful item${count === 1 ? '' : 's'}`);
   });
 
-  // Voice Dictation buttons, cursor tracking & auto-pause on manual keyboard edit
-  document.querySelectorAll('[data-mic-target]').forEach((btn) => {
-    const targetId = btn.dataset.micTarget;
-    const textarea = document.getElementById(targetId);
-    const saveCursor = () => {
-      if (!textarea) return;
-      if (typeof textarea.selectionStart === 'number') {
-        lastCursorPositions.set(targetId, {
-          start: textarea.selectionStart,
-          end: typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : textarea.selectionStart
-        });
-      }
+  // Universal top-bar Dictate buttons on all data-entry modals
+  document.querySelectorAll('[data-modal-mic]').forEach((btn) => {
+    const modalId = btn.dataset.modalMic;
+    const preserveFocusAndCursor = (e) => {
+      e.preventDefault();
+      const targetId = activeDictationTargets.get(modalId);
+      const activeEl = targetId ? document.getElementById(targetId) : null;
+      if (activeEl) saveFieldCursor(activeEl);
     };
-    btn.addEventListener('pointerdown', saveCursor);
-    btn.addEventListener('mousedown', saveCursor);
-    btn.addEventListener('click', () => toggleDictation(targetId, btn));
-    if (textarea) {
-      ['keyup', 'click', 'select', 'mouseup', 'touchend', 'blur'].forEach((evt) => {
-        textarea.addEventListener(evt, saveCursor);
+    btn.addEventListener('pointerdown', preserveFocusAndCursor);
+    btn.addEventListener('mousedown', preserveFocusAndCursor);
+    btn.addEventListener('click', () => toggleModalDictation(modalId, btn));
+  });
+
+  // Track active field highlight & cursor position for every text input / textarea inside modals
+  document.querySelectorAll('.modal-backdrop').forEach((modal) => {
+    const modalId = modal.id;
+    if (!modal.querySelector('[data-modal-mic]')) return;
+    modal.querySelectorAll('input[type="text"], textarea').forEach((fieldEl) => {
+      const onActivate = () => {
+        setModalDictationTarget(modalId, fieldEl);
+        saveFieldCursor(fieldEl);
+      };
+      ['focus', 'click', 'touchend'].forEach((evt) => {
+        fieldEl.addEventListener(evt, onActivate);
       });
-      textarea.addEventListener('input', () => {
-        saveCursor();
-        if (!isApplyingSpeech && activeRecognition && activeMicTargetId === targetId) {
-          pauseDictationForEdit(targetId);
+      ['keyup', 'select', 'mouseup', 'blur'].forEach((evt) => {
+        fieldEl.addEventListener(evt, () => saveFieldCursor(fieldEl));
+      });
+      fieldEl.addEventListener('input', () => {
+        saveFieldCursor(fieldEl);
+        if (!isApplyingSpeech && activeRecognition && activeMicTargetId === fieldEl.id) {
+          pauseDictationForEdit(fieldEl.id);
         }
       });
-      textarea.addEventListener('keydown', handleNumberedListEnter);
-    }
+      if (fieldEl.tagName === 'TEXTAREA') {
+        fieldEl.addEventListener('keydown', handleNumberedListEnter);
+      }
+    });
   });
 
   // One-tap Numbered List helper buttons

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v8) - Stylesheet
+   The Intercessor (v9) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2252,4 +2252,54 @@ body[data-theme="starry-night"] .btn-update-cancel {
     padding: 0 4px;
     font-size: 0.68rem;
   }
+}
+
+/* ==========================================================================
+   v9 Additions: Universal Modal Header Dictate & Active Field Highlighting
+   ========================================================================== */
+
+.modal-header {
+  gap: 10px;
+}
+
+.modal-header h3 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-mic-bar {
+  padding: 7px 18px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.modal-mic-bar.is-listening {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.text-input.dictate-target-active,
+.text-area.dictate-target-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.text-input.dictate-target-listening,
+.text-area.dictate-target-listening {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
