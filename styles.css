@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v7) - Stylesheet
+   The Intercessor (v8) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2177,4 +2177,79 @@ body[data-theme="starry-night"] .btn-update-cancel {
 .btn-answered-action:hover {
   background: var(--success);
   color: #ffffff;
+}
+
+/* ==========================================================================
+   v8 Additions: 4-Tab Nav, Neutral Mark Answered, Expandable Editors
+   ========================================================================== */
+
+.main-tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.main-tabs-4 .tab-btn {
+  font-size: 0.86rem;
+  gap: 4px;
+  padding: 0 5px;
+}
+
+.main-tabs-4 .tab-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 0.7rem;
+}
+
+.tab-badge.answered-tab-badge {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.answered-tab-card {
+  background: var(--surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+
+.btn-mark-answered {
+  background: var(--surface-strong);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-mark-answered:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.text-area-lg {
+  min-height: 210px;
+}
+
+.text-area.is-expanded {
+  min-height: 56dvh;
+}
+
+@media (max-width: 520px) {
+  .main-tabs-4 {
+    gap: 4px;
+    padding: 4px;
+  }
+  .main-tabs-4 .tab-btn {
+    font-size: 0.78rem;
+    gap: 3px;
+    padding: 0 3px;
+    min-height: 40px;
+  }
+  .main-tabs-4 .tab-badge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 0.68rem;
+  }
 }

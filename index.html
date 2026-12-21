@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v7</span>
+          <span class="version-pill">v8</span>
         </div>
       </div>
       <div class="header-actions">
@@ -53,7 +53,7 @@
     </header>
 
     <!-- Primary Tabs -->
-    <nav class="main-tabs" role="tablist" aria-label="Main Views">
+    <nav class="main-tabs main-tabs-4" role="tablist" aria-label="Main Views">
       <button id="tab-priority" class="tab-btn" role="tab" aria-selected="false">
         <span class="tab-label">&#9733; Priority</span>
         <span id="badge-priority" class="tab-badge">0</span>
@@ -65,6 +65,10 @@
       <button id="tab-neglected" class="tab-btn" role="tab" aria-selected="false">
         <span class="tab-label">Neglected</span>
         <span id="badge-neglected" class="tab-badge neglected-badge">0</span>
+      </button>
+      <button id="tab-answered" class="tab-btn" role="tab" aria-selected="false">
+        <span class="tab-label">&#10003; Answered</span>
+        <span id="badge-answered" class="tab-badge answered-tab-badge">0</span>
       </button>
     </nav>
 
@@ -96,21 +100,6 @@
             </div>
             <button id="btn-new-group" class="btn btn-primary">+ New Group</button>
           </div>
-          <!-- Collapsible Answered Prayers Tile -->
-          <div id="answered-archive-tile" class="answered-archive-tile">
-            <button type="button" id="btn-toggle-answered-archive" class="answered-archive-header" aria-expanded="false" aria-controls="answered-archive-body">
-              <div class="answered-archive-title-wrap">
-                <span class="answered-archive-icon" aria-hidden="true">&#10003;</span>
-                <span class="answered-archive-title">Answered Prayers</span>
-                <span id="badge-answered-archive" class="stat-pill answered">0</span>
-              </div>
-              <span id="answered-archive-chevron" class="answered-archive-chevron" aria-hidden="true">&#9662;</span>
-            </button>
-            <div id="answered-archive-body" class="answered-archive-body hidden">
-              <div id="answered-archive-grid" class="answered-archive-grid"></div>
-            </div>
-          </div>
-
           <div id="groups-grid" class="groups-grid"></div>
         </div>
 
@@ -154,6 +143,19 @@
           </div>
         </div>
         <div id="neglected-list" class="prayer-list"></div>
+      </section>
+
+      <!-- Answered Prayers Tab View -->
+      <section id="view-answered" class="view-section hidden" aria-label="Answered Prayers">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="section-title">Answered Prayers</h2>
+            <p class="section-subtitle">Browse answered prayers by group and jump back to any original request</p>
+          </div>
+        </div>
+        <div id="answered-tab-body" class="answered-tab-card">
+          <div id="answered-archive-grid" class="answered-archive-grid"></div>
+        </div>
       </section>
     </main>
   </div>
@@ -292,57 +294,36 @@
       <form id="form-prayer" class="modal-body">
         <input type="hidden" id="prayer-edit-id" />
 
-        <div class="field-row">
-          <div class="field-group">
-            <label class="field-label" for="prayer-group-select">Group</label>
-            <select id="prayer-group-select" class="text-input" required></select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="prayer-date-input">Date Created</label>
-            <input id="prayer-date-input" class="text-input" type="date" required />
-          </div>
-        </div>
-
-        <label class="field-label" for="prayer-title-input">Prayer Title</label>
-        <input id="prayer-title-input" class="text-input" type="text" placeholder="Short title for this prayer request" required maxlength="120" />
-
         <div class="label-with-mic">
           <label class="field-label" for="prayer-text-input">Prayer Request</label>
           <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-expand-target="prayer-text-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="prayer-text-input" title="Insert or continue numbered list">1. List</button>
             <button type="button" class="btn btn-mic btn-sm" data-mic-target="prayer-text-input">
               <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
             </button>
           </div>
         </div>
-        <textarea id="prayer-text-input" class="text-area" rows="5" placeholder="Write or dictate your prayer request..."></textarea>
+        <textarea id="prayer-text-input" class="text-area text-area-lg" rows="9" placeholder="Write or dictate your prayer request..."></textarea>
         <p id="mic-status-prayer-text-input" class="mic-status hidden"></p>
 
-        <!-- Collapsible Additional Info (Name, Spouse & Birthdays) -->
+        <!-- Collapsible Group, Date & Title (collapsed by default when editing) -->
         <div class="collapsible-form-section">
-          <button type="button" id="btn-toggle-prayer-info-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="prayer-info-form-body">
-            <span>+ Additional Info (Name, Spouse &amp; Birthdays)</span>
+          <button type="button" id="btn-toggle-prayer-meta-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="prayer-meta-form-body">
+            <span>Edit Group, Date &amp; Title</span>
             <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
           </button>
-          <div id="prayer-info-form-body" class="collapsible-form-body hidden">
+          <div id="prayer-meta-form-body" class="collapsible-form-body hidden">
+            <label class="field-label" for="prayer-title-input">Prayer Title</label>
+            <input id="prayer-title-input" class="text-input" type="text" placeholder="Short title for this prayer request" required maxlength="120" />
             <div class="field-row">
               <div class="field-group">
-                <label class="field-label" for="prayer-person-name-input">Name (auto-filled, editable)</label>
-                <input id="prayer-person-name-input" class="text-input" type="text" placeholder="Person's name" maxlength="100" />
+                <label class="field-label" for="prayer-group-select">Group</label>
+                <select id="prayer-group-select" class="text-input" required></select>
               </div>
               <div class="field-group">
-                <label id="label-prayer-birthday" class="field-label" for="prayer-birthday-input">Birthday (optional)</label>
-                <input id="prayer-birthday-input" class="text-input" type="text" placeholder="e.g., Mar 12 or 3/12/1980" maxlength="40" />
-              </div>
-            </div>
-            <div class="field-row">
-              <div class="field-group">
-                <label class="field-label" for="prayer-spouse-name-input">Spouse's Name (optional)</label>
-                <input id="prayer-spouse-name-input" class="text-input" type="text" placeholder="Spouse's name (if applicable)" maxlength="100" />
-              </div>
-              <div class="field-group">
-                <label id="label-prayer-spouse-birthday" class="field-label" for="prayer-spouse-birthday-input">Spouse's Birthday (optional)</label>
-                <input id="prayer-spouse-birthday-input" class="text-input" type="text" placeholder="e.g., Oct 5 or 10/5/1982" maxlength="40" />
+                <label class="field-label" for="prayer-date-input">Date Created</label>
+                <input id="prayer-date-input" class="text-input" type="date" required />
               </div>
             </div>
           </div>
@@ -425,6 +406,7 @@
         <div class="label-with-mic">
           <label class="field-label" for="child-prayer-input">Prayer Request</label>
           <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-expand-target="child-prayer-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="child-prayer-input" title="Insert or continue numbered list">1. List</button>
             <button type="button" class="btn btn-mic btn-sm" data-mic-target="child-prayer-input">
               <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
@@ -526,6 +508,7 @@
         <div class="label-with-mic">
           <label class="field-label" for="additional-text-input">Additional Request</label>
           <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-expand-target="additional-text-input" aria-pressed="false">Expand</button>
             <button type="button" class="btn btn-secondary btn-sm" data-list-target="additional-text-input" title="Insert or continue numbered list">1. List</button>
             <button type="button" class="btn btn-mic btn-sm" data-mic-target="additional-text-input">
               <span class="mic-dot"></span> <span class="mic-label">Dictate</span>
@@ -650,10 +633,15 @@
         <button class="icon-btn modal-close" data-close="modal-settings" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body settings-body">
-        <!-- Backgrounds & Themes -->
+        <!-- Backgrounds & Themes (Collapsible, collapsed by default) -->
         <section class="settings-section">
-          <h4>Background &amp; Theme</h4>
-          <div id="theme-grid" class="theme-grid"></div>
+          <div class="collapsible-form-section">
+            <button type="button" id="btn-toggle-settings-theme" class="collapsible-form-toggle" aria-expanded="false" aria-controls="theme-grid">
+              <span id="settings-theme-toggle-label">Background &amp; Theme</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="theme-grid" class="theme-grid collapsible-form-body hidden"></div>
+          </div>
         </section>
 
         <!-- Display Preferences -->
@@ -738,7 +726,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 7
+              <strong>The Intercessor</strong> &mdash; Version 8
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
