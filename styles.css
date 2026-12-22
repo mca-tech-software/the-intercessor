@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v10) - Stylesheet
+   The Intercessor (v11) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2356,4 +2356,52 @@ body[data-theme="starry-night"] .btn-update-cancel {
 
 .sub-list.nested-sub-list {
   max-height: 240px;
+}
+
+/* Discreet Back-to-Top Arrow on Prayer & Thanks Tiles */
+.prayer-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.scroll-top-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.scroll-top-btn:hover,
+.scroll-top-btn:active {
+  opacity: 1;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.scroll-top-icon-btn {
+  opacity: 0.72;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.scroll-top-icon-btn:hover,
+.scroll-top-icon-btn:active {
+  opacity: 1;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }

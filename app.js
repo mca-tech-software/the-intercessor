@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v10) - Offline-First Prayer Journal PWA
+   The Intercessor (v11) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -1201,11 +1201,14 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
           ${showElapsed ? `<span class="elapsed-badge ${prayer.isAnswered ? 'frozen' : ''}">${escapeHtml(elapsedText)}</span>` : ''}
         </div>
       </div>
-      ${
-        !prayer.isAnswered
-          ? `<button class="priority-star-btn ${prayer.isPriority ? 'active' : ''}" data-action="toggle-priority" title="${prayer.isPriority ? 'Remove from Priority' : 'Add to Priority'}" aria-label="Toggle Priority">${prayer.isPriority ? '&#9733;' : '&#9734;'}</button>`
-          : `<button class="btn btn-secondary btn-sm" data-action="reopen-prayer" title="Move back to Active">Reopen</button>`
-      }
+      <div class="prayer-header-right">
+        <button type="button" class="scroll-top-btn" data-action="scroll-top" title="Back to top" aria-label="Back to top">&#8593;</button>
+        ${
+          !prayer.isAnswered
+            ? `<button class="priority-star-btn ${prayer.isPriority ? 'active' : ''}" data-action="toggle-priority" title="${prayer.isPriority ? 'Remove from Priority' : 'Add to Priority'}" aria-label="Toggle Priority">${prayer.isPriority ? '&#9733;' : '&#9734;'}</button>`
+            : `<button class="btn btn-secondary btn-sm" data-action="reopen-prayer" title="Move back to Active">Reopen</button>`
+        }
+      </div>
     </div>
 
     <div class="prayer-request-box">
@@ -1550,7 +1553,9 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
     if (!btn) return;
     const action = btn.dataset.action;
 
-    if (action === 'toggle-priority') {
+    if (action === 'scroll-top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action === 'toggle-priority') {
       prayer.isPriority = !prayer.isPriority;
       saveState();
       render();
@@ -2295,10 +2300,15 @@ function renderThanksList() {
         <p class="thanks-item-text">${escapeHtml(item.text)}</p>
       </div>
       <div class="thanks-item-actions">
+        <button type="button" class="icon-btn icon-btn-sm scroll-top-icon-btn" data-action="scroll-thanks-top" title="Back to top" aria-label="Back to top">&#8593;</button>
         <button type="button" class="icon-btn icon-btn-sm" data-action="edit-thanks" title="Edit" aria-label="Edit">&#9998;</button>
         <button type="button" class="icon-btn icon-btn-sm" data-action="delete-thanks" title="Delete" aria-label="Delete">&#128465;</button>
       </div>
     `;
+    card.querySelector('[data-action="scroll-thanks-top"]').addEventListener('click', () => {
+      const thanksBody = document.getElementById('thanks-body');
+      if (thanksBody) thanksBody.scrollTo({ top: 0, behavior: 'smooth' });
+    });
     card.querySelector('[data-action="edit-thanks"]').addEventListener('click', () => openThanksItemModal(item));
     card.querySelector('[data-action="delete-thanks"]').addEventListener('click', () => {
       if (confirm('Delete this item from your Thanks list?')) {
