@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v13) - Offline-First Prayer Journal PWA
+   The Intercessor (v12) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 13;
+const APP_VERSION = 12;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -57,7 +57,6 @@ let pendingThanksImport = null;
 let swRegistration = null;
 let answeredArchiveGroupId = null;
 let groupReorderMode = false;
-let groupJumpOpen = false;
 let priorityReorderMode = false;
 let thanksReorderMode = false;
 let currentPrayNowPrayerId = null;
@@ -981,7 +980,6 @@ function renderGroupsGrid() {
       activeGroupId = group.id;
       groupFilter = 'active';
       groupReorderMode = false;
-      groupJumpOpen = false;
       renderGroupsView();
     });
 
@@ -1022,32 +1020,20 @@ function renderGroupDetail(group) {
   reorderBtn.textContent = groupReorderMode ? 'Done Reordering' : '↕ Reorder';
 
   const jumpRow = document.getElementById('group-jump-row');
-  const jumpToggle = document.getElementById('btn-toggle-group-jump');
-  const jumpLabel = document.getElementById('group-jump-label');
-  const jumpPills = document.getElementById('group-jump-pills');
-  if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+  const jumpSelect = document.getElementById('group-prayer-jump-select');
+  if (jumpRow && jumpSelect) {
     const showJump = shown.length > 0 && !groupReorderMode;
     jumpRow.classList.toggle('hidden', !showJump);
-    if (!showJump) {
-      groupJumpOpen = false;
-      jumpToggle.setAttribute('aria-expanded', 'false');
-      jumpPills.classList.add('hidden');
-      jumpPills.innerHTML = '';
-    } else {
-      jumpLabel.textContent = `Jump to Prayer (${shown.length})`;
-      jumpToggle.setAttribute('aria-expanded', String(groupJumpOpen));
-      jumpPills.classList.toggle('hidden', !groupJumpOpen);
-      jumpPills.innerHTML = shown
-        .map((p) => {
-          const badge = p.isAnswered ? '&#10003; ' : p.isPriority ? '&#9733; ' : '';
-          const extraClass = p.isAnswered
-            ? 'is-answered-pill'
-            : p.isPriority
-            ? 'is-priority-pill'
-            : '';
-          return `<button type="button" class="prayer-jump-pill ${extraClass}" data-jump-card-id="${escapeHtml(p.id)}" role="listitem"><span class="prayer-jump-pill-text">${badge}${escapeHtml(p.title)}</span></button>`;
-        })
-        .join('');
+    if (showJump) {
+      jumpSelect.innerHTML =
+        `<option value="">Jump to Prayer (${shown.length})...</option>` +
+        shown
+          .map((p, idx) => {
+            const prefix = p.isAnswered ? '✓ ' : p.isPriority ? '★ ' : '';
+            return `<option value="${escapeHtml(p.id)}">${idx + 1}. ${prefix}${escapeHtml(p.title)}</option>`;
+          })
+          .join('');
+      jumpSelect.value = '';
     }
   }
 
@@ -4036,21 +4022,10 @@ function initEventListeners() {
     renderGroupsView();
   });
 
-  document.getElementById('btn-toggle-group-jump').addEventListener('click', () => {
-    groupJumpOpen = !groupJumpOpen;
-    const btn = document.getElementById('btn-toggle-group-jump');
-    const pills = document.getElementById('group-jump-pills');
-    btn.setAttribute('aria-expanded', String(groupJumpOpen));
-    pills.classList.toggle('hidden', !groupJumpOpen);
-  });
-
-  document.getElementById('group-jump-pills').addEventListener('click', (e) => {
-    const pill = e.target.closest('[data-jump-card-id]');
-    if (!pill) return;
-    const prayerId = pill.dataset.jumpCardId;
-    groupJumpOpen = false;
-    document.getElementById('btn-toggle-group-jump').setAttribute('aria-expanded', 'false');
-    document.getElementById('group-jump-pills').classList.add('hidden');
+  document.getElementById('group-prayer-jump-select').addEventListener('change', (e) => {
+    const prayerId = e.target.value;
+    e.target.value = '';
+    if (!prayerId) return;
     const card = document.querySelector(`.prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
     if (card) {
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });

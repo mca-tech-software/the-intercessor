@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body data-theme="morning-sunrise">
   <!-- Animated Background Layer -->
@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v13</span>
+          <span class="version-pill">v12</span>
         </div>
       </div>
       <div class="header-actions">
@@ -114,12 +114,10 @@
               </div>
               <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
             </div>
-            <div id="group-jump-row" class="group-jump-row">
-              <button type="button" id="btn-toggle-group-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="group-jump-pills">
-                <span id="group-jump-label">Jump to Prayer (0)</span>
-                <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
-              </button>
-              <div id="group-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Prayers in this group"></div>
+            <div id="group-jump-row" class="group-jump-row hidden">
+              <select id="group-prayer-jump-select" class="text-input group-jump-select" aria-label="Jump to prayer in this group">
+                <option value="">Jump to Prayer...</option>
+              </select>
             </div>
           </div>
 
@@ -783,7 +781,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 13
+              <strong>The Intercessor</strong> &mdash; Version 12
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
@@ -796,6 +794,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
