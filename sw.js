@@ -1,9 +1,9 @@
-const CACHE_NAME = 'the-intercessor-v12';
+const CACHE_NAME = 'the-intercessor-v13';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=13',
+  './app.js?v=13',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
