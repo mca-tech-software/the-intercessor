@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v11</span>
+          <span class="version-pill">v12</span>
         </div>
       </div>
       <div class="header-actions">
@@ -106,12 +106,19 @@
         <!-- Single Group Detail -->
         <div id="group-detail-view" class="hidden">
           <div class="group-detail-header">
-            <button id="btn-back-groups" class="btn btn-secondary btn-sm">&larr; Groups</button>
-            <div class="group-detail-title-wrap">
-              <h2 id="active-group-title" class="section-title"></h2>
-              <button id="btn-rename-active-group" class="icon-btn icon-btn-sm" title="Rename Group" aria-label="Rename Group">&#9998;</button>
+            <div class="group-detail-top-row">
+              <button id="btn-back-groups" class="btn btn-secondary btn-sm">&larr; Groups</button>
+              <div class="group-detail-title-wrap">
+                <h2 id="active-group-title" class="section-title"></h2>
+                <button id="btn-rename-active-group" class="icon-btn icon-btn-sm" title="Rename Group" aria-label="Rename Group">&#9998;</button>
+              </div>
+              <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
             </div>
-            <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+            <div id="group-jump-row" class="group-jump-row hidden">
+              <select id="group-prayer-jump-select" class="text-input group-jump-select" aria-label="Jump to prayer in this group">
+                <option value="">Jump to Prayer...</option>
+              </select>
+            </div>
           </div>
 
           <div class="group-controls-row">
@@ -774,7 +781,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 11
+              <strong>The Intercessor</strong> &mdash; Version 12
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>

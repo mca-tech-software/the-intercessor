@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v11) - Offline-First Prayer Journal PWA
+   The Intercessor (v12) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -1018,6 +1018,24 @@ function renderGroupDetail(group) {
   reorderBtn.classList.toggle('hidden', shown.length < 2);
   reorderBtn.classList.toggle('btn-reorder-active', groupReorderMode);
   reorderBtn.textContent = groupReorderMode ? 'Done Reordering' : '↕ Reorder';
+
+  const jumpRow = document.getElementById('group-jump-row');
+  const jumpSelect = document.getElementById('group-prayer-jump-select');
+  if (jumpRow && jumpSelect) {
+    const showJump = shown.length > 0 && !groupReorderMode;
+    jumpRow.classList.toggle('hidden', !showJump);
+    if (showJump) {
+      jumpSelect.innerHTML =
+        `<option value="">Jump to Prayer (${shown.length})...</option>` +
+        shown
+          .map((p, idx) => {
+            const prefix = p.isAnswered ? '✓ ' : p.isPriority ? '★ ' : '';
+            return `<option value="${escapeHtml(p.id)}">${idx + 1}. ${prefix}${escapeHtml(p.title)}</option>`;
+          })
+          .join('');
+      jumpSelect.value = '';
+    }
+  }
 
   const listEl = document.getElementById('group-prayer-list');
   if (shown.length === 0) {
@@ -4002,6 +4020,19 @@ function initEventListeners() {
     groupReorderMode = false;
     saveState();
     renderGroupsView();
+  });
+
+  document.getElementById('group-prayer-jump-select').addEventListener('change', (e) => {
+    const prayerId = e.target.value;
+    e.target.value = '';
+    if (!prayerId) return;
+    const card = document.querySelector(`.prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.classList.remove('highlight-jump');
+      void card.offsetWidth;
+      card.classList.add('highlight-jump');
+    }
   });
 
   // Group buttons

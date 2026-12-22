@@ -1,13 +1,13 @@
-# The Intercessor (v11)
+# The Intercessor (v12)
 
 An offline-first personal prayer journal Progressive Web App (PWA) designed for GitHub Pages, iPad, Android, and Windows 11.
 
-## What's New in Version 11
+## What's New in Version 12
 
-- **Discreet Back-to-Top (`↑`) Arrow on Prayer & Thanks Tiles**: Added a subtle `↑` button in the top-right corner next to the Priority star on every prayer card (and alongside the action icons on Thanks items) to smoothly jump straight back to the top of long lists.
+- **Jump-to-Prayer Dropdown in Top Group Title Tile**: Added a quick-jump dropdown right inside the top Group header tile listing all prayers in the current view (matching your active filter and sort order). Selecting any prayer smoothly scrolls straight to that card and briefly highlights it—pairing with the top-right `↑` arrow to jump right back up.
 
 ### Previous Versions
+- **v11**: Discreet `↑` back-to-top arrow in the top-right corner of every prayer card (next to the Priority star) and Thanks list item.
 - **v10**: Full 3-level Additional Requests (Parent → Child → Their Children), full prayer controls on Their Children (Pray Now, neutral Mark Answered, partial numbered-line support, New Prayer / Reopen), Quick-Add Their Children inside Add/Edit Child, and synchronized Answered History across all levels.
 - **v9**: Universal top-bar Dictate on all data-entry popups with tap-to-target field highlighting and single-line/multi-line voice support.
 - **v8**: Top-level Answered tab, collapsible Group/Date/Title in Edit Prayer, larger expandable Prayer Request editors, cursor-aware dictation, consistent neutral Mark Answered buttons, and collapsible Background & Theme in Settings.
-- **v7**: Popup scrolling fix & background scroll lock, hybrid answered flow for Additional Requests & Child tiles, compact Their Children sublist, auto-labeled birthdays, and consistent Delete placement inside Edit modals.

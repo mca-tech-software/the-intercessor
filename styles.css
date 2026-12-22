@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v11) - Stylesheet
+   The Intercessor (v12) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2404,4 +2404,41 @@ body[data-theme="starry-night"] .btn-update-cancel {
   color: var(--accent);
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+/* ==========================================================================
+   v12 Additions: Group Title Tile Jump-to-Prayer Dropdown
+   ========================================================================== */
+
+.group-detail-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.group-detail-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.group-jump-row {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.group-jump-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 11px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.prayer-card {
+  scroll-margin-top: 14px;
 }
