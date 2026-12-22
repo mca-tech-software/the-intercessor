@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v9</span>
+          <span class="version-pill">v10</span>
         </div>
       </div>
       <div class="header-actions">
@@ -456,6 +456,19 @@
           </div>
         </div>
 
+        <!-- Collapsible Quick-Add Their Children -->
+        <div class="collapsible-form-section">
+          <button type="button" id="btn-toggle-child-gc-form" class="collapsible-form-toggle" aria-expanded="false" aria-controls="child-gc-form-body">
+            <span>+ Quick-Add Their Children (optional)</span>
+            <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+          </button>
+          <div id="child-gc-form-body" class="collapsible-form-body hidden">
+            <label class="field-label" for="child-quick-gc-input">Their Children's Names (one per line)</label>
+            <textarea id="child-quick-gc-input" class="text-area text-area-sm" rows="3" placeholder="e.g.&#10;Noah&#10;Emma"></textarea>
+            <p class="helper-note">Each line creates a child tile under Their Children where you can add birthdays, notes, and additional requests.</p>
+          </div>
+        </div>
+
         <div class="modal-footer modal-footer-split">
           <button type="button" id="btn-delete-child-in-modal" class="btn btn-danger hidden">Delete Child</button>
           <div class="modal-footer-right">
@@ -492,9 +505,13 @@
         <input id="grandchild-birthday-input" class="text-input" type="text" placeholder="e.g., May 3 or 5/3/2018" maxlength="40" />
 
         <div class="label-with-mic">
-          <label class="field-label" for="grandchild-note-input">Prayer Note (optional)</label>
+          <label class="field-label" for="grandchild-note-input">Prayer Request / Note (optional)</label>
+          <div class="field-toolbar-btns">
+            <button type="button" class="btn btn-secondary btn-sm" data-expand-target="grandchild-note-input" aria-pressed="false">Expand</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-list-target="grandchild-note-input" title="Insert or continue numbered list">1. List</button>
+          </div>
         </div>
-        <textarea id="grandchild-note-input" class="text-area text-area-sm" rows="3" placeholder="Optional prayer note..."></textarea>
+        <textarea id="grandchild-note-input" class="text-area text-area-sm" rows="3" placeholder="Write or dictate prayer requests for this child..."></textarea>
 
         <div class="modal-footer modal-footer-split">
           <button type="button" id="btn-delete-grandchild-in-modal" class="btn btn-danger hidden">Delete</button>
@@ -522,7 +539,10 @@
       <div id="mic-bar-modal-additional" class="modal-mic-bar hidden" aria-live="polite"></div>
       <form id="form-additional" class="modal-body">
         <input type="hidden" id="additional-prayer-id" />
+        <input type="hidden" id="additional-child-id" />
+        <input type="hidden" id="additional-grandchild-id" />
         <input type="hidden" id="additional-edit-id" />
+        <p id="additional-context-note" class="helper-note hidden"></p>
 
         <label class="field-label" for="additional-date-input">Date</label>
         <input id="additional-date-input" class="text-input" type="date" required />
@@ -605,6 +625,8 @@
         <input type="hidden" id="answered-edit-id" />
         <input type="hidden" id="answered-source-type" value="parent" />
         <input type="hidden" id="answered-source-id" value="" />
+        <input type="hidden" id="answered-child-id" value="" />
+        <input type="hidden" id="answered-grandchild-id" value="" />
 
         <div id="answered-subprayers-notice" class="info-banner hidden">
           This prayer still has active Additional Requests underneath it. Logging this answer keeps those sub-prayers active and untouched—you can leave them here or tap <strong>Promote</strong> on any of them to make them standalone prayers.
@@ -752,7 +774,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 9
+              <strong>The Intercessor</strong> &mdash; Version 10
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>

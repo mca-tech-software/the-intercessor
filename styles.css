@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v9) - Stylesheet
+   The Intercessor (v10) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2302,4 +2302,58 @@ body[data-theme="starry-night"] .btn-update-cancel {
 .text-area.dictate-target-listening {
   border-color: var(--danger);
   box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+/* ==========================================================================
+   v10 Additions: Hierarchical Parity (Child & Grandchild Additional Requests)
+   ========================================================================== */
+
+.child-additional-panel,
+.gc-additional-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grandchild-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.grandchild-card.is-answered-gc {
+  border-left-color: var(--success);
+}
+
+.grandchild-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grandchild-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.grandchild-prayer-box {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.sub-list.nested-sub-list {
+  max-height: 240px;
 }
