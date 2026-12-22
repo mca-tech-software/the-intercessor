@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v14) - Offline-First Prayer Journal PWA
+   The Intercessor (v15) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -1234,7 +1234,6 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
         </div>
       </div>
       <div class="prayer-header-right">
-        <button type="button" class="scroll-top-btn" data-action="scroll-top" title="Back to top" aria-label="Back to top">&#8593;</button>
         ${
           !prayer.isAnswered
             ? `<button class="priority-star-btn ${prayer.isPriority ? 'active' : ''}" data-action="toggle-priority" title="${prayer.isPriority ? 'Remove from Priority' : 'Add to Priority'}" aria-label="Toggle Priority">${prayer.isPriority ? '&#9733;' : '&#9734;'}</button>`
@@ -1585,9 +1584,7 @@ function createPrayerCardElement(prayer, showGroupChip, isNeglectedView = false)
     if (!btn) return;
     const action = btn.dataset.action;
 
-    if (action === 'scroll-top') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (action === 'toggle-priority') {
+    if (action === 'toggle-priority') {
       prayer.isPriority = !prayer.isPriority;
       saveState();
       render();
@@ -2332,15 +2329,10 @@ function renderThanksList() {
         <p class="thanks-item-text">${escapeHtml(item.text)}</p>
       </div>
       <div class="thanks-item-actions">
-        <button type="button" class="icon-btn icon-btn-sm scroll-top-icon-btn" data-action="scroll-thanks-top" title="Back to top" aria-label="Back to top">&#8593;</button>
         <button type="button" class="icon-btn icon-btn-sm" data-action="edit-thanks" title="Edit" aria-label="Edit">&#9998;</button>
         <button type="button" class="icon-btn icon-btn-sm" data-action="delete-thanks" title="Delete" aria-label="Delete">&#128465;</button>
       </div>
     `;
-    card.querySelector('[data-action="scroll-thanks-top"]').addEventListener('click', () => {
-      const thanksBody = document.getElementById('thanks-body');
-      if (thanksBody) thanksBody.scrollTo({ top: 0, behavior: 'smooth' });
-    });
     card.querySelector('[data-action="edit-thanks"]').addEventListener('click', () => openThanksItemModal(item));
     card.querySelector('[data-action="delete-thanks"]').addEventListener('click', () => {
       if (confirm('Delete this item from your Thanks list?')) {
@@ -5100,6 +5092,120 @@ All prayers, groups, original Created dates, and answered history will remain un
   });
 }
 
+
+// ==========================================================================
+// Floating Top / Bottom Scroll Jump Arrows (v15)
+// ==========================================================================
+
+let floatingJumpRaf = null;
+
+function getActiveScrollTarget() {
+  const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
+  if (openModals.length > 0) {
+    const topModal = openModals[openModals.length - 1];
+    const modalBody = topModal.querySelector('.modal-body');
+    if (modalBody) return modalBody;
+    const modalCard = topModal.querySelector('.modal-card');
+    if (modalCard) return modalCard;
+    return topModal;
+  }
+
+  const thanksOverlay = document.getElementById('thanks-overlay');
+  if (thanksOverlay && !thanksOverlay.classList.contains('hidden')) {
+    return document.getElementById('thanks-body') || thanksOverlay;
+  }
+
+  const prayOverlay = document.getElementById('pray-now-overlay');
+  if (prayOverlay && !prayOverlay.classList.contains('hidden')) {
+    return document.getElementById('pray-now-body') || prayOverlay;
+  }
+
+  return window;
+}
+
+function getScrollMetrics(target) {
+  if (!target || target === window) {
+    const el = document.scrollingElement || document.documentElement;
+    return {
+      scrollTop: window.pageYOffset || el.scrollTop || 0,
+      clientHeight: window.innerHeight || el.clientHeight || 0,
+      scrollHeight: el.scrollHeight || 0
+    };
+  }
+  return {
+    scrollTop: target.scrollTop || 0,
+    clientHeight: target.clientHeight || 0,
+    scrollHeight: target.scrollHeight || 0
+  };
+}
+
+function updateFloatingScrollJumps() {
+  const container = document.getElementById('floating-scroll-jumps');
+  const btnTop = document.getElementById('btn-jump-scroll-top');
+  const btnBottom = document.getElementById('btn-jump-scroll-bottom');
+  if (!container || !btnTop || !btnBottom) return;
+
+  const target = getActiveScrollTarget();
+  const { scrollTop, clientHeight, scrollHeight } = getScrollMetrics(target);
+  const maxScroll = scrollHeight - clientHeight;
+
+  if (maxScroll < 140) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+  const atTop = scrollTop <= 14;
+  const atBottom = scrollTop >= maxScroll - 14;
+  btnTop.classList.toggle('is-edge', atTop);
+  btnBottom.classList.toggle('is-edge', atBottom);
+}
+
+function scheduleFloatingScrollJumpsUpdate() {
+  if (floatingJumpRaf) return;
+  floatingJumpRaf = window.requestAnimationFrame(() => {
+    floatingJumpRaf = null;
+    updateFloatingScrollJumps();
+  });
+}
+
+function initFloatingScrollJumps() {
+  onId('btn-jump-scroll-top', 'click', () => {
+    const target = getActiveScrollTarget();
+    if (!target || target === window) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      target.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  onId('btn-jump-scroll-bottom', 'click', () => {
+    const target = getActiveScrollTarget();
+    if (!target || target === window) {
+      const el = document.scrollingElement || document.documentElement;
+      window.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      target.scrollTo({ top: target.scrollHeight, behavior: 'smooth' });
+    }
+  });
+
+  window.addEventListener('scroll', scheduleFloatingScrollJumpsUpdate, { passive: true });
+  window.addEventListener('resize', scheduleFloatingScrollJumpsUpdate, { passive: true });
+  document.addEventListener('scroll', scheduleFloatingScrollJumpsUpdate, true);
+
+  if (typeof MutationObserver !== 'undefined' && document.body) {
+    const observer = new MutationObserver(scheduleFloatingScrollJumpsUpdate);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class', 'style']
+    });
+  }
+
+  scheduleFloatingScrollJumpsUpdate();
+}
+
 // ==========================================================================
 // Initialize App
 // ==========================================================================
@@ -5128,6 +5234,12 @@ All prayers, groups, original Created dates, and answered history will remain un
     setActiveTab(hasPriority ? 'priority' : 'groups');
   } catch (err) {
     console.error('Initial render warning:', err);
+  }
+
+  try {
+    initFloatingScrollJumps();
+  } catch (err) {
+    console.error('Floating scroll jumps setup warning:', err);
   }
 
   registerServiceWorker();
