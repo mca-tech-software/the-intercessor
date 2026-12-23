@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v15) - Offline-First Prayer Journal PWA
+   The Intercessor (v16) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -5154,6 +5154,10 @@ function updateFloatingScrollJumps() {
     return;
   }
 
+  const isOverlayTarget = Boolean(
+    target && target !== window && (target.id === 'thanks-body' || target.id === 'pray-now-body')
+  );
+  container.classList.toggle('in-overlay', isOverlayTarget);
   container.classList.remove('hidden');
   const atTop = scrollTop <= 14;
   const atBottom = scrollTop >= maxScroll - 14;
