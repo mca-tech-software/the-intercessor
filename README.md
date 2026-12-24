@@ -1,10 +1,12 @@
-# The Intercessor (v17)
+# The Intercessor (v18)
 
 Offline-first personal prayer journal Progressive Web App (PWA) hosted on GitHub Pages.
 
-## What's New in Version 17
-- **Dictation-First Modals (No Auto-Keyboard Pop-Up)**: Opening any Add/Edit modal keeps the mobile keyboard suspended so nothing is blocked while the default field stays highlighted and ready for one-tap **Dictate**. Tap any field directly whenever you want to type.
-- **Top Header Fit & Alignment**: Tucked the version pill closer to **The Intercessor** and tightened responsive mobile spacing so **Thanks** and the **Settings** gear stay cleanly inside the top bar.
-- **High-Visibility Bottom-Right Jump Triangles (`▲` / `▼`)**: Replaced the small `↑`/`↓` arrows with bold filled triangle SVGs inside high-contrast amber-gold circular buttons pinned to the bottom-right corner (lifting above the `Done` bar in **Pray Now** and **Thanks**, auto-targeting the active scroll view, and dimming at top/bottom edges). Individual per-tile back-to-top arrows remain removed.
-- **Cleaner Settings Layout**: Moved **About & Updates** to the top (always open) and organized **Background & Theme**, **Display Options**, **Spreadsheet Import**, and **Persistent Data & Backups** into collapsible shelves that start closed.
-- **Realistic Seasonal Theme Animations**: Upgraded to detailed 6-pointed rotating crystalline snowflakes (**Winter Snow** and **Christmas**, with warm glowing holiday lights in Christmas), multi-lobed maple & oak leaf silhouettes with stems, veins, and 3D fluttering (**Autumn Leaves**), curved blossom petals (**Spring Meadow**), soft layered clouds (**Summer Sky**), crisp 4-point twinkling stars with occasional shooting stars (**Starry Night**), and glowing golden bokeh motes (**Morning Sunrise**).
+## What's New in Version 18
+- **Collapsible `Tools ▾` Shelves Across Every View (Starts Closed)**: Tucked top-of-page controls into clean collapsible shelves so prayer cards and group tiles appear right at the top of the screen:
+  - **Single Group View**: Slim header (`← Groups`, centered Group Title, `Tools ▾`) with `+ Add Prayer`, Sort selector, `↕ Reorder`, `Active / Answered / All` filters, and `Jump to Prayer (X) ▾` neatly inside the shelf.
+  - **Prayer Groups Directory**: `Tools ▾` shelf with `+ New Group`, `↕ Reorder` (drag/top/up/down to reorder all groups), and `Jump to Group (X) ▾` (opens any group directly).
+  - **Priority Tab**: `Tools ▾` shelf with `+ Add Prayer`, `↕ Reorder`, and `Jump to Prayer (X) ▾`.
+  - **Neglected Tab**: `Tools ▾` shelf with `↕ Reorder` (saves custom order) and `Jump to Prayer (X) ▾`.
+  - **Answered Tab (Both Levels)**: `Tools ▾` shelf with `↕ Reorder` and `Jump to Group (X) ▾` on Level 1, and `↕ Reorder` (saves custom order) and `Jump to Answered Prayer (X) ▾` inside any Answered Group.
+- **Includes Everything from v17**: Dictation-first modals (no auto-keyboard pop-up), tightened mobile header layout, high-visibility bottom-right `▲` / `▼` jump triangles, collapsible Settings shelves with Updates at the top, and realistic seasonal canvas animations.

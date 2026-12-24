@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v17) - Offline-First Prayer Journal PWA
+   The Intercessor (v18) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -58,7 +58,20 @@ let swRegistration = null;
 let answeredArchiveGroupId = null;
 let groupReorderMode = false;
 let groupJumpOpen = false;
+let groupDetailShelfOpen = false;
+let groupsDirReorderMode = false;
+let groupsDirJumpOpen = false;
+let groupsDirShelfOpen = false;
 let priorityReorderMode = false;
+let priorityJumpOpen = false;
+let priorityShelfOpen = false;
+let neglectedReorderMode = false;
+let neglectedJumpOpen = false;
+let neglectedShelfOpen = false;
+let answeredGroupsReorderMode = false;
+let answeredItemsReorderMode = false;
+let answeredJumpOpen = false;
+let answeredShelfOpen = false;
 let thanksReorderMode = false;
 let currentPrayNowPrayerId = null;
 let prayNowShowAnsweredLines = false;
@@ -206,6 +219,7 @@ function normalizePrayer(p, idx = 0) {
     lastPrayedDate: isValidDateStr(p.lastPrayedDate) ? p.lastPrayedDate : todayStr(),
     groupOrder: Number.isFinite(Number(p.groupOrder)) ? Number(p.groupOrder) : idx,
     priorityOrder: Number.isFinite(Number(p.priorityOrder)) ? Number(p.priorityOrder) : idx,
+    neglectedOrder: p.neglectedOrder !== null && p.neglectedOrder !== undefined && Number.isFinite(Number(p.neglectedOrder)) ? Number(p.neglectedOrder) : null,
     text: String(p.text || ''),
     isPriority: Boolean(p.isPriority),
     hideElapsed: Boolean(p.hideElapsed),
@@ -227,7 +241,8 @@ function normalizePrayer(p, idx = 0) {
           linkedChildWhole: Boolean(ans.linkedChildWhole),
           linkedGrandchildId: typeof ans.linkedGrandchildId === 'string' ? ans.linkedGrandchildId : '',
           linkedGrandchildWhole: Boolean(ans.linkedGrandchildWhole),
-          linkedAdditionalId: typeof ans.linkedAdditionalId === 'string' ? ans.linkedAdditionalId : ''
+          linkedAdditionalId: typeof ans.linkedAdditionalId === 'string' ? ans.linkedAdditionalId : '',
+          answeredOrder: ans.answeredOrder !== null && ans.answeredOrder !== undefined && Number.isFinite(Number(ans.answeredOrder)) ? Number(ans.answeredOrder) : null
         }))
       : []
   };
@@ -481,13 +496,51 @@ function formatPrayerTextHtml(text, hideAnsweredLines) {
 }
 
 // ==========================================================================
-// Navigation, Sorting, Reorder Mode & Rendering (v4)
+// Navigation, Collapsible Shelves, Jump Pills, Reorder & Rendering (v18)
 // ==========================================================================
+
+function closeAllViewShelves() {
+  priorityShelfOpen = false;
+  priorityJumpOpen = false;
+  groupsDirShelfOpen = false;
+  groupsDirJumpOpen = false;
+  groupDetailShelfOpen = false;
+  groupJumpOpen = false;
+  neglectedShelfOpen = false;
+  neglectedJumpOpen = false;
+  answeredShelfOpen = false;
+  answeredJumpOpen = false;
+}
+
+function syncShelfUI(btnId, shelfId, isOpen) {
+  const btn = document.getElementById(btnId);
+  const shelf = document.getElementById(shelfId);
+  if (btn) btn.setAttribute('aria-expanded', String(Boolean(isOpen)));
+  if (shelf) shelf.classList.toggle('hidden', !isOpen);
+}
+
+function scrollToAndHighlightElement(selector) {
+  const el = document.querySelector(selector);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('highlight-jump');
+  void el.offsetWidth;
+  el.classList.add('highlight-jump');
+}
 
 function setActiveTab(tab) {
   activeTab = tab;
+  closeAllViewShelves();
   if (tab !== 'priority') priorityReorderMode = false;
-  if (tab !== 'groups') groupReorderMode = false;
+  if (tab !== 'groups') {
+    groupReorderMode = false;
+    groupsDirReorderMode = false;
+  }
+  if (tab !== 'neglected') neglectedReorderMode = false;
+  if (tab !== 'answered') {
+    answeredGroupsReorderMode = false;
+    answeredItemsReorderMode = false;
+  }
 
   const tabs = {
     priority: document.getElementById('tab-priority'),
@@ -503,8 +556,8 @@ function setActiveTab(tab) {
   };
 
   Object.keys(tabs).forEach((k) => {
-    tabs[k].setAttribute('aria-selected', String(tab === k));
-    views[k].classList.toggle('hidden', tab !== k);
+    if (tabs[k]) tabs[k].setAttribute('aria-selected', String(tab === k));
+    if (views[k]) views[k].classList.toggle('hidden', tab !== k);
   });
 
   render();
@@ -547,6 +600,30 @@ function sortPriorityPrayers(items) {
   });
 }
 
+function sortNeglectedPrayers(items) {
+  return [...items].sort((a, b) => {
+    const aHas = a.neglectedOrder !== null && a.neglectedOrder !== undefined && Number.isFinite(Number(a.neglectedOrder));
+    const bHas = b.neglectedOrder !== null && b.neglectedOrder !== undefined && Number.isFinite(Number(b.neglectedOrder));
+    if (aHas && bHas && Number(a.neglectedOrder) !== Number(b.neglectedOrder)) {
+      return Number(a.neglectedOrder) - Number(b.neglectedOrder);
+    }
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    return getDaysSincePrayed(b) - getDaysSincePrayed(a);
+  });
+}
+
+function sortAnsweredItems(items) {
+  return [...items].sort((a, b) => {
+    const aHas = a.answeredOrder !== null && a.answeredOrder !== undefined && Number.isFinite(Number(a.answeredOrder));
+    const bHas = b.answeredOrder !== null && b.answeredOrder !== undefined && Number.isFinite(Number(b.answeredOrder));
+    if (aHas && bHas && Number(a.answeredOrder) !== Number(b.answeredOrder)) {
+      return Number(a.answeredOrder) - Number(b.answeredOrder);
+    }
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    return a.dateAnswered > b.dateAnswered ? -1 : a.dateAnswered < b.dateAnswered ? 1 : 0;
+  });
+}
+
 function sortGroupPrayers(items, sortMode) {
   const list = [...items];
   if (sortMode === 'custom') {
@@ -574,6 +651,35 @@ function applyNewOrder(orderedIds, mode, groupId = null) {
       const p = getPrayerById(id);
       if (p) p.priorityOrder = idx;
     });
+  } else if (mode === 'neglected') {
+    orderedIds.forEach((id, idx) => {
+      const p = getPrayerById(id);
+      if (p) p.neglectedOrder = idx;
+    });
+  } else if (mode === 'groups-dir' || mode === 'answered-groups') {
+    const byId = new Map(state.groups.map((g) => [g.id, g]));
+    const placed = new Set();
+    const reordered = [];
+    orderedIds.forEach((id) => {
+      const g = byId.get(id);
+      if (g && !placed.has(id)) {
+        reordered.push(g);
+        placed.add(id);
+      }
+    });
+    state.groups.forEach((g) => {
+      if (!placed.has(g.id)) reordered.push(g);
+    });
+    state.groups = reordered;
+  } else if (mode === 'answered-items') {
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    state.prayers.forEach((p) => {
+      (p.answeredPrayers || []).forEach((ans) => {
+        if (orderMap.has(ans.id)) {
+          ans.answeredOrder = orderMap.get(ans.id);
+        }
+      });
+    });
   } else {
     const group = getGroupById(groupId);
     if (group) group.sortMode = 'custom';
@@ -593,51 +699,54 @@ function applyNewOrder(orderedIds, mode, groupId = null) {
   render();
 }
 
-function renderReorderList(container, items, mode, groupId = null) {
+function renderGenericReorderList(container, entries, options) {
+  const {
+    noun = 'items',
+    onReorder,
+    onDone,
+    fullSpan = false
+  } = options;
+
   container.innerHTML = '';
+  const host = fullSpan ? document.createElement('div') : container;
+  if (fullSpan) {
+    host.className = 'reorder-list-fullspan';
+    container.appendChild(host);
+  }
 
   const banner = document.createElement('div');
   banner.className = 'reorder-banner';
   banner.innerHTML = `
-    <span>Tap <strong>&#10514; Top</strong>, <strong>&uarr;</strong> / <strong>&darr;</strong>, or drag <strong>&#8942;&#8942;</strong> to arrange your prayers.</span>
+    <span>Tap <strong>&#10514; Top</strong>, <strong>&uarr;</strong> / <strong>&darr;</strong>, or drag <strong>&#8942;&#8942;</strong> to arrange your ${escapeHtml(noun)}.</span>
     <button type="button" class="btn btn-primary btn-sm" data-done-reorder="true">Done Reordering</button>
   `;
   banner.querySelector('[data-done-reorder]').addEventListener('click', () => {
-    if (mode === 'priority') priorityReorderMode = false;
-    else groupReorderMode = false;
-    render();
+    if (typeof onDone === 'function') onDone();
   });
-  container.appendChild(banner);
+  host.appendChild(banner);
 
   let draggedId = null;
-  const ids = items.map((p) => p.id);
+  const ids = entries.map((e) => e.id);
 
-  items.forEach((prayer, idx) => {
-    const group = getGroupById(prayer.groupId);
+  entries.forEach((entry, idx) => {
     const row = document.createElement('div');
     row.className = 'reorder-row';
     row.draggable = true;
-    row.dataset.prayerId = prayer.id;
-
-    const subParts = [];
-    if (mode === 'priority' && group) subParts.push(group.title);
-    if (prayer.isPriority && !prayer.isAnswered) subParts.push('★ Priority');
-    if (prayer.isAnswered) subParts.push('Answered');
-    subParts.push(formatDisplayDate(prayer.dateCreated));
+    row.dataset.reorderId = entry.id;
 
     row.innerHTML = `
       <div class="reorder-left">
         <span class="drag-handle" title="Drag to reorder" aria-hidden="true">&#8942;&#8942;</span>
         <span class="reorder-num">${idx + 1}.</span>
         <div class="reorder-info">
-          <div class="reorder-title">${escapeHtml(prayer.title)}</div>
-          <div class="reorder-sub">${escapeHtml(subParts.join(' • '))}</div>
+          <div class="reorder-title">${escapeHtml(entry.title)}</div>
+          ${entry.subtitle ? `<div class="reorder-sub">${escapeHtml(entry.subtitle)}</div>` : ''}
         </div>
       </div>
       <div class="reorder-controls">
         <button type="button" class="btn btn-secondary reorder-btn" data-move="top" title="Move to Top" aria-label="Move to Top" ${idx === 0 ? 'disabled' : ''}>&#10514;</button>
         <button type="button" class="btn btn-secondary reorder-btn" data-move="up" title="Move Up" aria-label="Move Up" ${idx === 0 ? 'disabled' : ''}>&uarr;</button>
-        <button type="button" class="btn btn-secondary reorder-btn" data-move="down" title="Move Down" aria-label="Move Down" ${idx === items.length - 1 ? 'disabled' : ''}>&darr;</button>
+        <button type="button" class="btn btn-secondary reorder-btn" data-move="down" title="Move Down" aria-label="Move Down" ${idx === entries.length - 1 ? 'disabled' : ''}>&darr;</button>
       </div>
     `;
 
@@ -656,27 +765,27 @@ function renderReorderList(container, items, mode, groupId = null) {
       } else {
         return;
       }
-      applyNewOrder(next, mode, groupId);
+      onReorder(next);
     });
 
     row.addEventListener('dragstart', (e) => {
-      draggedId = prayer.id;
+      draggedId = entry.id;
       row.classList.add('dragging');
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', prayer.id);
+        e.dataTransfer.setData('text/plain', entry.id);
       }
     });
 
     row.addEventListener('dragend', () => {
       draggedId = null;
       row.classList.remove('dragging');
-      container.querySelectorAll('.reorder-row.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      host.querySelectorAll('.reorder-row.drag-over').forEach((el) => el.classList.remove('drag-over'));
     });
 
     row.addEventListener('dragover', (e) => {
       e.preventDefault();
-      if (!draggedId || draggedId === prayer.id) return;
+      if (!draggedId || draggedId === entry.id) return;
       row.classList.add('drag-over');
     });
 
@@ -687,17 +796,49 @@ function renderReorderList(container, items, mode, groupId = null) {
     row.addEventListener('drop', (e) => {
       e.preventDefault();
       row.classList.remove('drag-over');
-      if (!draggedId || draggedId === prayer.id) return;
+      if (!draggedId || draggedId === entry.id) return;
       const fromIdx = ids.indexOf(draggedId);
-      const toIdx = ids.indexOf(prayer.id);
+      const toIdx = ids.indexOf(entry.id);
       if (fromIdx === -1 || toIdx === -1) return;
       const next = [...ids];
       const [moved] = next.splice(fromIdx, 1);
       next.splice(toIdx, 0, moved);
-      applyNewOrder(next, mode, groupId);
+      onReorder(next);
     });
 
-    container.appendChild(row);
+    host.appendChild(row);
+  });
+}
+
+function renderReorderList(container, items, mode, groupId = null) {
+  const entries = items.map((prayer) => {
+    const group = getGroupById(prayer.groupId);
+    const subParts = [];
+    if ((mode === 'priority' || mode === 'neglected') && group) subParts.push(group.title);
+    if (mode === 'neglected') {
+      const d = getDaysSincePrayed(prayer);
+      subParts.push(`${d} day${d === 1 ? '' : 's'} ago`);
+    }
+    if (prayer.isPriority && !prayer.isAnswered) subParts.push('★ Priority');
+    if (prayer.isAnswered) subParts.push('Answered');
+    subParts.push(formatDisplayDate(prayer.dateCreated));
+    return {
+      id: prayer.id,
+      title: prayer.title,
+      subtitle: subParts.join(' • ')
+    };
+  });
+
+  renderGenericReorderList(container, entries, {
+    noun: 'prayers',
+    fullSpan: false,
+    onReorder: (next) => applyNewOrder(next, mode, groupId),
+    onDone: () => {
+      if (mode === 'priority') priorityReorderMode = false;
+      else if (mode === 'neglected') neglectedReorderMode = false;
+      else groupReorderMode = false;
+      render();
+    }
   });
 }
 
@@ -705,6 +846,7 @@ function renderPriorityView() {
   const container = document.getElementById('priority-list');
   const addBtn = document.getElementById('btn-priority-add-prayer');
   const reorderBtn = document.getElementById('btn-priority-reorder');
+  const shelfBtn = document.getElementById('btn-toggle-priority-shelf');
   addBtn.classList.toggle('hidden', state.groups.length === 0);
 
   const items = sortPriorityPrayers(state.prayers.filter((p) => p.isPriority && !p.isAnswered));
@@ -715,6 +857,33 @@ function renderPriorityView() {
   reorderBtn.classList.toggle('hidden', items.length < 2);
   reorderBtn.classList.toggle('btn-reorder-active', priorityReorderMode);
   reorderBtn.textContent = priorityReorderMode ? 'Done Reordering' : '↕ Reorder';
+
+  const jumpRow = document.getElementById('priority-jump-row');
+  const jumpToggle = document.getElementById('btn-toggle-priority-jump');
+  const jumpLabel = document.getElementById('priority-jump-label');
+  const jumpPills = document.getElementById('priority-jump-pills');
+  const showJump = items.length > 0 && !priorityReorderMode;
+  if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+    jumpRow.classList.toggle('hidden', !showJump);
+    if (!showJump) {
+      priorityJumpOpen = false;
+      jumpToggle.setAttribute('aria-expanded', 'false');
+      jumpPills.classList.add('hidden');
+      jumpPills.innerHTML = '';
+    } else {
+      jumpLabel.textContent = `Jump to Prayer (${items.length})`;
+      jumpToggle.setAttribute('aria-expanded', String(priorityJumpOpen));
+      jumpPills.classList.toggle('hidden', !priorityJumpOpen);
+      jumpPills.innerHTML = items
+        .map((p) => `<button type="button" class="prayer-jump-pill is-priority-pill" data-jump-priority-id="${escapeHtml(p.id)}" role="listitem"><span class="prayer-jump-pill-text">&#9733; ${escapeHtml(p.title)}</span></button>`)
+        .join('');
+    }
+  }
+
+  const hasShelfContent = state.groups.length > 0 || items.length > 0;
+  if (shelfBtn) shelfBtn.classList.toggle('hidden', !hasShelfContent);
+  if (!hasShelfContent) priorityShelfOpen = false;
+  syncShelfUI('btn-toggle-priority-shelf', 'priority-shelf', priorityShelfOpen);
 
   if (items.length === 0) {
     container.innerHTML = `
@@ -746,9 +915,46 @@ function renderNeglectedView() {
   document.getElementById('neglected-subtitle').textContent =
     `Active prayers not prayed for in ${threshold}+ day${threshold === 1 ? '' : 's'} (synced live with their home group)`;
 
-  const items = state.prayers
-    .filter((p) => isPrayerNeglected(p))
-    .sort((a, b) => getDaysSincePrayed(b) - getDaysSincePrayed(a));
+  const items = sortNeglectedPrayers(state.prayers.filter((p) => isPrayerNeglected(p)));
+
+  if (items.length < 2) {
+    neglectedReorderMode = false;
+  }
+
+  const reorderBtn = document.getElementById('btn-neglected-reorder');
+  if (reorderBtn) {
+    reorderBtn.classList.toggle('hidden', items.length < 2);
+    reorderBtn.classList.toggle('btn-reorder-active', neglectedReorderMode);
+    reorderBtn.textContent = neglectedReorderMode ? 'Done Reordering' : '↕ Reorder';
+  }
+
+  const jumpRow = document.getElementById('neglected-jump-row');
+  const jumpToggle = document.getElementById('btn-toggle-neglected-jump');
+  const jumpLabel = document.getElementById('neglected-jump-label');
+  const jumpPills = document.getElementById('neglected-jump-pills');
+  const showJump = items.length > 0 && !neglectedReorderMode;
+  if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+    jumpRow.classList.toggle('hidden', !showJump);
+    if (!showJump) {
+      neglectedJumpOpen = false;
+      jumpToggle.setAttribute('aria-expanded', 'false');
+      jumpPills.classList.add('hidden');
+      jumpPills.innerHTML = '';
+    } else {
+      jumpLabel.textContent = `Jump to Prayer (${items.length})`;
+      jumpToggle.setAttribute('aria-expanded', String(neglectedJumpOpen));
+      jumpPills.classList.toggle('hidden', !neglectedJumpOpen);
+      jumpPills.innerHTML = items
+        .map((p) => `<button type="button" class="prayer-jump-pill" data-jump-neglected-id="${escapeHtml(p.id)}" role="listitem"><span class="prayer-jump-pill-text">${escapeHtml(p.title)}</span></button>`)
+        .join('');
+    }
+  }
+
+  const shelfBtn = document.getElementById('btn-toggle-neglected-shelf');
+  const hasShelfContent = items.length > 0;
+  if (shelfBtn) shelfBtn.classList.toggle('hidden', !hasShelfContent);
+  if (!hasShelfContent) neglectedShelfOpen = false;
+  syncShelfUI('btn-toggle-neglected-shelf', 'neglected-shelf', neglectedShelfOpen);
 
   if (items.length === 0) {
     container.innerHTML = `
@@ -760,6 +966,11 @@ function renderNeglectedView() {
     `;
     const btn = document.getElementById('btn-empty-neglected-groups');
     if (btn) btn.addEventListener('click', () => setActiveTab('groups'));
+    return;
+  }
+
+  if (neglectedReorderMode) {
+    renderReorderList(container, items, 'neglected', null);
     return;
   }
 
@@ -776,14 +987,20 @@ function renderGroupsView() {
   if (activeGroupId && !getGroupById(activeGroupId)) {
     activeGroupId = null;
     groupReorderMode = false;
+    groupDetailShelfOpen = false;
   }
 
   if (!activeGroupId) {
     groupReorderMode = false;
+    groupDetailShelfOpen = false;
+    groupJumpOpen = false;
     listView.classList.remove('hidden');
     detailView.classList.add('hidden');
     renderGroupsGrid();
   } else {
+    groupsDirReorderMode = false;
+    groupsDirShelfOpen = false;
+    groupsDirJumpOpen = false;
     listView.classList.add('hidden');
     detailView.classList.remove('hidden');
     renderGroupDetail(getGroupById(activeGroupId));
@@ -811,6 +1028,7 @@ function renderAnsweredArchive() {
         title: ans.title,
         dateAnswered: ans.dateAnswered,
         explanation: ans.explanation,
+        answeredOrder: ans.answeredOrder,
         prayerId: prayer.id,
         groupId: prayer.groupId,
         groupTitle: gTitle
@@ -819,9 +1037,29 @@ function renderAnsweredArchive() {
   });
 
   const gridEl = document.getElementById('answered-archive-grid');
+  const backBtn = document.getElementById('btn-answered-back-groups');
+  const titleWrap = document.getElementById('answered-title-wrap');
+  const headingEl = document.getElementById('answered-heading');
+  const subtitleEl = document.getElementById('answered-subtitle');
+  const shelfBtn = document.getElementById('btn-toggle-answered-shelf');
+  const reorderBtn = document.getElementById('btn-answered-reorder');
+  const jumpRow = document.getElementById('answered-jump-row');
+  const jumpToggle = document.getElementById('btn-toggle-answered-jump');
+  const jumpLabel = document.getElementById('answered-jump-label');
+  const jumpPills = document.getElementById('answered-jump-pills');
 
   if (totalAnswers === 0) {
     answeredArchiveGroupId = null;
+    answeredGroupsReorderMode = false;
+    answeredItemsReorderMode = false;
+    answeredShelfOpen = false;
+    answeredJumpOpen = false;
+    if (backBtn) backBtn.classList.add('hidden');
+    if (titleWrap) titleWrap.classList.remove('is-centered');
+    if (headingEl) headingEl.textContent = 'Answered Prayers';
+    if (subtitleEl) subtitleEl.textContent = 'Browse answered prayers by group and jump back to any original request';
+    if (shelfBtn) shelfBtn.classList.add('hidden');
+    syncShelfUI('btn-toggle-answered-shelf', 'answered-shelf', false);
     gridEl.innerHTML = `<p class="small-muted" style="grid-column: 1 / -1;">No answered prayers logged yet. When you log an answered prayer inside any group, it will appear here organized by group.</p>`;
     return;
   }
@@ -843,8 +1081,60 @@ function renderAnsweredArchive() {
 
   gridEl.innerHTML = '';
 
-  // Level 1: Group tiles showing only Group name & Answered count
+  // Level 1: Answered Groups
   if (!answeredArchiveGroupId) {
+    answeredItemsReorderMode = false;
+    if (orderedGroupBuckets.length < 2) answeredGroupsReorderMode = false;
+
+    if (backBtn) backBtn.classList.add('hidden');
+    if (titleWrap) titleWrap.classList.remove('is-centered');
+    if (headingEl) headingEl.textContent = 'Answered Prayers';
+    if (subtitleEl) subtitleEl.textContent = 'Browse answered prayers by group and jump back to any original request';
+
+    if (shelfBtn) shelfBtn.classList.remove('hidden');
+    if (reorderBtn) {
+      reorderBtn.classList.toggle('hidden', orderedGroupBuckets.length < 2);
+      reorderBtn.classList.toggle('btn-reorder-active', answeredGroupsReorderMode);
+      reorderBtn.textContent = answeredGroupsReorderMode ? 'Done Reordering' : '↕ Reorder';
+    }
+
+    const showJump = orderedGroupBuckets.length > 0 && !answeredGroupsReorderMode;
+    if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+      jumpRow.classList.toggle('hidden', !showJump);
+      if (!showJump) {
+        answeredJumpOpen = false;
+        jumpToggle.setAttribute('aria-expanded', 'false');
+        jumpPills.classList.add('hidden');
+        jumpPills.innerHTML = '';
+      } else {
+        jumpLabel.textContent = `Jump to Group (${orderedGroupBuckets.length})`;
+        jumpToggle.setAttribute('aria-expanded', String(answeredJumpOpen));
+        jumpPills.classList.toggle('hidden', !answeredJumpOpen);
+        jumpPills.innerHTML = orderedGroupBuckets
+          .map((b) => `<button type="button" class="prayer-jump-pill is-answered-pill" data-jump-answered-group-id="${escapeHtml(b.groupId)}" role="listitem"><span class="prayer-jump-pill-text">${escapeHtml(b.groupTitle)} (${b.items.length})</span></button>`)
+          .join('');
+      }
+    }
+    syncShelfUI('btn-toggle-answered-shelf', 'answered-shelf', answeredShelfOpen);
+
+    if (answeredGroupsReorderMode) {
+      const entries = orderedGroupBuckets.map((b) => ({
+        id: b.groupId,
+        title: b.groupTitle,
+        subtitle: `${b.items.length} Answered`
+      }));
+      renderGenericReorderList(gridEl, entries, {
+        noun: 'groups',
+        fullSpan: true,
+        onReorder: (next) => applyNewOrder(next, 'answered-groups'),
+        onDone: () => {
+          answeredGroupsReorderMode = false;
+          renderAnsweredArchive();
+        }
+      });
+      return;
+    }
+
     orderedGroupBuckets.forEach((bucket) => {
       const card = document.createElement('div');
       card.className = 'answered-group-card';
@@ -856,6 +1146,10 @@ function renderAnsweredArchive() {
       `;
       card.addEventListener('click', () => {
         answeredArchiveGroupId = bucket.groupId;
+        answeredShelfOpen = false;
+        answeredJumpOpen = false;
+        answeredGroupsReorderMode = false;
+        answeredItemsReorderMode = false;
         renderAnsweredArchive();
       });
       gridEl.appendChild(card);
@@ -864,30 +1158,64 @@ function renderAnsweredArchive() {
   }
 
   // Level 2: Individual dated answered prayer tiles for the selected group
+  answeredGroupsReorderMode = false;
   const activeBucket = byGroup.get(answeredArchiveGroupId);
-  const items = [...activeBucket.items].sort((a, b) =>
-    a.dateAnswered > b.dateAnswered ? -1 : a.dateAnswered < b.dateAnswered ? 1 : 0
-  );
+  const items = sortAnsweredItems(activeBucket.items);
+  if (items.length < 2) answeredItemsReorderMode = false;
 
-  const subHeader = document.createElement('div');
-  subHeader.className = 'answered-sub-header';
-  subHeader.style.gridColumn = '1 / -1';
-  subHeader.innerHTML = `
-    <div class="answered-sub-header-left">
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-answered-back-groups">&larr; Answered Groups</button>
-      <h4 class="answered-sub-title">${escapeHtml(activeBucket.groupTitle)}</h4>
-      <span class="stat-pill answered">${items.length} Answered</span>
-    </div>
-  `;
-  subHeader.querySelector('#btn-answered-back-groups').addEventListener('click', () => {
-    answeredArchiveGroupId = null;
-    renderAnsweredArchive();
-  });
-  gridEl.appendChild(subHeader);
+  if (backBtn) backBtn.classList.remove('hidden');
+  if (titleWrap) titleWrap.classList.add('is-centered');
+  if (headingEl) headingEl.textContent = activeBucket.groupTitle;
+  if (subtitleEl) subtitleEl.textContent = `${items.length} Answered Prayer${items.length === 1 ? '' : 's'}`;
+
+  if (shelfBtn) shelfBtn.classList.remove('hidden');
+  if (reorderBtn) {
+    reorderBtn.classList.toggle('hidden', items.length < 2);
+    reorderBtn.classList.toggle('btn-reorder-active', answeredItemsReorderMode);
+    reorderBtn.textContent = answeredItemsReorderMode ? 'Done Reordering' : '↕ Reorder';
+  }
+
+  const showJump = items.length > 0 && !answeredItemsReorderMode;
+  if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+    jumpRow.classList.toggle('hidden', !showJump);
+    if (!showJump) {
+      answeredJumpOpen = false;
+      jumpToggle.setAttribute('aria-expanded', 'false');
+      jumpPills.classList.add('hidden');
+      jumpPills.innerHTML = '';
+    } else {
+      jumpLabel.textContent = `Jump to Answered Prayer (${items.length})`;
+      jumpToggle.setAttribute('aria-expanded', String(answeredJumpOpen));
+      jumpPills.classList.toggle('hidden', !answeredJumpOpen);
+      jumpPills.innerHTML = items
+        .map((it) => `<button type="button" class="prayer-jump-pill is-answered-pill" data-jump-answered-tile-id="${escapeHtml(it.id)}" role="listitem"><span class="prayer-jump-pill-text">&#10003; ${escapeHtml(it.title)}</span></button>`)
+        .join('');
+    }
+  }
+  syncShelfUI('btn-toggle-answered-shelf', 'answered-shelf', answeredShelfOpen);
+
+  if (answeredItemsReorderMode) {
+    const entries = items.map((it) => ({
+      id: it.id,
+      title: it.title,
+      subtitle: `Answered: ${formatDisplayDate(it.dateAnswered)}`
+    }));
+    renderGenericReorderList(gridEl, entries, {
+      noun: 'answered prayers',
+      fullSpan: true,
+      onReorder: (next) => applyNewOrder(next, 'answered-items'),
+      onDone: () => {
+        answeredItemsReorderMode = false;
+        renderAnsweredArchive();
+      }
+    });
+    return;
+  }
 
   items.forEach((item) => {
     const tile = document.createElement('div');
     tile.className = 'answered-tile-card';
+    tile.dataset.answeredTileId = item.id;
     tile.innerHTML = `
       <div class="answered-tile-top">
         <h4 class="answered-tile-title">${escapeHtml(item.title)}</h4>
@@ -932,6 +1260,44 @@ function jumpToOriginalPrayer(prayerId) {
 
 function renderGroupsGrid() {
   const grid = document.getElementById('groups-grid');
+  const reorderBtn = document.getElementById('btn-groups-dir-reorder');
+  const jumpRow = document.getElementById('groups-dir-jump-row');
+  const jumpToggle = document.getElementById('btn-toggle-groups-dir-jump');
+  const jumpLabel = document.getElementById('groups-dir-jump-label');
+  const jumpPills = document.getElementById('groups-dir-jump-pills');
+
+  if (state.groups.length < 2) {
+    groupsDirReorderMode = false;
+  }
+  if (reorderBtn) {
+    reorderBtn.classList.toggle('hidden', state.groups.length < 2);
+    reorderBtn.classList.toggle('btn-reorder-active', groupsDirReorderMode);
+    reorderBtn.textContent = groupsDirReorderMode ? 'Done Reordering' : '↕ Reorder';
+  }
+
+  const showJump = state.groups.length > 0 && !groupsDirReorderMode;
+  if (jumpRow && jumpToggle && jumpLabel && jumpPills) {
+    jumpRow.classList.toggle('hidden', !showJump);
+    if (!showJump) {
+      groupsDirJumpOpen = false;
+      jumpToggle.setAttribute('aria-expanded', 'false');
+      jumpPills.classList.add('hidden');
+      jumpPills.innerHTML = '';
+    } else {
+      jumpLabel.textContent = `Jump to Group (${state.groups.length})`;
+      jumpToggle.setAttribute('aria-expanded', String(groupsDirJumpOpen));
+      jumpPills.classList.toggle('hidden', !groupsDirJumpOpen);
+      jumpPills.innerHTML = state.groups
+        .map((g) => {
+          const activeCnt = state.prayers.filter((p) => p.groupId === g.id && !p.isAnswered).length;
+          return `<button type="button" class="prayer-jump-pill" data-jump-group-id="${escapeHtml(g.id)}" role="listitem"><span class="prayer-jump-pill-text">${escapeHtml(g.title)} (${activeCnt})</span></button>`;
+        })
+        .join('');
+    }
+  }
+
+  syncShelfUI('btn-toggle-groups-dir-shelf', 'groups-dir-shelf', groupsDirShelfOpen);
+
   if (state.groups.length === 0) {
     grid.innerHTML = `
       <div class="empty-state" style="grid-column: 1 / -1;">
@@ -942,6 +1308,29 @@ function renderGroupsGrid() {
     `;
     const btn = document.getElementById('btn-empty-new-group');
     if (btn) btn.addEventListener('click', () => openGroupModal(null));
+    return;
+  }
+
+  if (groupsDirReorderMode) {
+    const entries = state.groups.map((g) => {
+      const groupPrayers = state.prayers.filter((p) => p.groupId === g.id);
+      const activeCount = groupPrayers.filter((p) => !p.isAnswered).length;
+      const answeredCount = groupPrayers.filter((p) => p.isAnswered).length;
+      return {
+        id: g.id,
+        title: g.title,
+        subtitle: `${activeCount} Active • ${answeredCount} Answered`
+      };
+    });
+    renderGenericReorderList(grid, entries, {
+      noun: 'groups',
+      fullSpan: true,
+      onReorder: (next) => applyNewOrder(next, 'groups-dir'),
+      onDone: () => {
+        groupsDirReorderMode = false;
+        renderGroupsGrid();
+      }
+    });
     return;
   }
 
@@ -981,6 +1370,7 @@ function renderGroupsGrid() {
       activeGroupId = group.id;
       groupFilter = 'active';
       groupReorderMode = false;
+      groupDetailShelfOpen = false;
       groupJumpOpen = false;
       renderGroupsView();
     });
@@ -1051,6 +1441,8 @@ function renderGroupDetail(group) {
     }
   }
 
+  syncShelfUI('btn-toggle-group-detail-shelf', 'group-detail-shelf', groupDetailShelfOpen);
+
   const listEl = document.getElementById('group-prayer-list');
   if (shown.length === 0) {
     const label =
@@ -1062,7 +1454,7 @@ function renderGroupDetail(group) {
     listEl.innerHTML = `
       <div class="empty-state">
         <h3>${escapeHtml(label)}</h3>
-        <p>Tap "+ Add Prayer" to write or dictate a prayer request.</p>
+        <p>Open <strong>Tools</strong> above and tap "+ Add Prayer" to write or dictate a prayer request.</p>
       </div>
     `;
     return;
@@ -1078,7 +1470,6 @@ function renderGroupDetail(group) {
     listEl.appendChild(createPrayerCardElement(prayer, false, false));
   });
 }
-
 function birthdayLabelFor(name, fallback) {
   const n = String(name || '').trim();
   if (!n) return fallback;
@@ -4255,21 +4646,132 @@ function initEventListeners() {
   onId('tab-neglected', 'click', () => setActiveTab('neglected'));
   onId('tab-answered', 'click', () => setActiveTab('answered'));
 
+  // Collapsible View Shelves (Tools ▾)
+  onId('btn-toggle-priority-shelf', 'click', () => {
+    priorityShelfOpen = !priorityShelfOpen;
+    syncShelfUI('btn-toggle-priority-shelf', 'priority-shelf', priorityShelfOpen);
+  });
+  onId('btn-toggle-groups-dir-shelf', 'click', () => {
+    groupsDirShelfOpen = !groupsDirShelfOpen;
+    syncShelfUI('btn-toggle-groups-dir-shelf', 'groups-dir-shelf', groupsDirShelfOpen);
+  });
+  onId('btn-toggle-group-detail-shelf', 'click', () => {
+    groupDetailShelfOpen = !groupDetailShelfOpen;
+    syncShelfUI('btn-toggle-group-detail-shelf', 'group-detail-shelf', groupDetailShelfOpen);
+  });
+  onId('btn-toggle-neglected-shelf', 'click', () => {
+    neglectedShelfOpen = !neglectedShelfOpen;
+    syncShelfUI('btn-toggle-neglected-shelf', 'neglected-shelf', neglectedShelfOpen);
+  });
+  onId('btn-toggle-answered-shelf', 'click', () => {
+    answeredShelfOpen = !answeredShelfOpen;
+    syncShelfUI('btn-toggle-answered-shelf', 'answered-shelf', answeredShelfOpen);
+  });
+
   // Reorder toggles & Group Sort Mode picker
   onId('btn-priority-reorder', 'click', () => {
     priorityReorderMode = !priorityReorderMode;
+    if (priorityReorderMode) {
+      priorityShelfOpen = false;
+      priorityJumpOpen = false;
+    }
     renderPriorityView();
+  });
+  onId('btn-groups-dir-reorder', 'click', () => {
+    groupsDirReorderMode = !groupsDirReorderMode;
+    if (groupsDirReorderMode) {
+      groupsDirShelfOpen = false;
+      groupsDirJumpOpen = false;
+    }
+    renderGroupsGrid();
   });
   onId('btn-group-reorder', 'click', () => {
     groupReorderMode = !groupReorderMode;
+    if (groupReorderMode) {
+      groupDetailShelfOpen = false;
+      groupJumpOpen = false;
+    }
     renderGroupsView();
   });
+  onId('btn-neglected-reorder', 'click', () => {
+    neglectedReorderMode = !neglectedReorderMode;
+    if (neglectedReorderMode) {
+      neglectedShelfOpen = false;
+      neglectedJumpOpen = false;
+    }
+    renderNeglectedView();
+  });
+  onId('btn-answered-reorder', 'click', () => {
+    if (!answeredArchiveGroupId) {
+      answeredGroupsReorderMode = !answeredGroupsReorderMode;
+      if (answeredGroupsReorderMode) {
+        answeredShelfOpen = false;
+        answeredJumpOpen = false;
+      }
+    } else {
+      answeredItemsReorderMode = !answeredItemsReorderMode;
+      if (answeredItemsReorderMode) {
+        answeredShelfOpen = false;
+        answeredJumpOpen = false;
+      }
+    }
+    renderAnsweredArchive();
+  });
+  onId('btn-answered-back-groups', 'click', () => {
+    answeredArchiveGroupId = null;
+    answeredItemsReorderMode = false;
+    answeredShelfOpen = false;
+    answeredJumpOpen = false;
+    renderAnsweredArchive();
+  });
+
   onId('group-sort-select', 'change', (e) => {
     const g = getGroupById(activeGroupId);
     if (!g) return;
     g.sortMode = e.target.value;
     groupReorderMode = false;
     saveState();
+    renderGroupsView();
+  });
+
+  // Jump-to Pill Pull-Downs across all views
+  onId('btn-toggle-priority-jump', 'click', () => {
+    priorityJumpOpen = !priorityJumpOpen;
+    const btn = document.getElementById('btn-toggle-priority-jump');
+    const pills = document.getElementById('priority-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', String(priorityJumpOpen));
+    if (pills) pills.classList.toggle('hidden', !priorityJumpOpen);
+  });
+  onId('priority-jump-pills', 'click', (e) => {
+    const pill = e.target.closest('[data-jump-priority-id]');
+    if (!pill) return;
+    const prayerId = pill.dataset.jumpPriorityId;
+    priorityJumpOpen = false;
+    priorityShelfOpen = false;
+    syncShelfUI('btn-toggle-priority-shelf', 'priority-shelf', false);
+    const btn = document.getElementById('btn-toggle-priority-jump');
+    const pills = document.getElementById('priority-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (pills) pills.classList.add('hidden');
+    scrollToAndHighlightElement(`#priority-list .prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
+  });
+
+  onId('btn-toggle-groups-dir-jump', 'click', () => {
+    groupsDirJumpOpen = !groupsDirJumpOpen;
+    const btn = document.getElementById('btn-toggle-groups-dir-jump');
+    const pills = document.getElementById('groups-dir-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', String(groupsDirJumpOpen));
+    if (pills) pills.classList.toggle('hidden', !groupsDirJumpOpen);
+  });
+  onId('groups-dir-jump-pills', 'click', (e) => {
+    const pill = e.target.closest('[data-jump-group-id]');
+    if (!pill) return;
+    const gid = pill.dataset.jumpGroupId;
+    if (!getGroupById(gid)) return;
+    activeGroupId = gid;
+    groupFilter = 'active';
+    groupReorderMode = false;
+    closeAllViewShelves();
     renderGroupsView();
   });
 
@@ -4280,29 +4782,83 @@ function initEventListeners() {
     if (btn) btn.setAttribute('aria-expanded', String(groupJumpOpen));
     if (pills) pills.classList.toggle('hidden', !groupJumpOpen);
   });
-
   onId('group-jump-pills', 'click', (e) => {
     const pill = e.target.closest('[data-jump-card-id]');
     if (!pill) return;
     const prayerId = pill.dataset.jumpCardId;
     groupJumpOpen = false;
+    groupDetailShelfOpen = false;
+    syncShelfUI('btn-toggle-group-detail-shelf', 'group-detail-shelf', false);
     const btn = document.getElementById('btn-toggle-group-jump');
     const pills = document.getElementById('group-jump-pills');
     if (btn) btn.setAttribute('aria-expanded', 'false');
     if (pills) pills.classList.add('hidden');
-    const card = document.querySelector(`.prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      card.classList.remove('highlight-jump');
-      void card.offsetWidth;
-      card.classList.add('highlight-jump');
+    scrollToAndHighlightElement(`#group-prayer-list .prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
+  });
+
+  onId('btn-toggle-neglected-jump', 'click', () => {
+    neglectedJumpOpen = !neglectedJumpOpen;
+    const btn = document.getElementById('btn-toggle-neglected-jump');
+    const pills = document.getElementById('neglected-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', String(neglectedJumpOpen));
+    if (pills) pills.classList.toggle('hidden', !neglectedJumpOpen);
+  });
+  onId('neglected-jump-pills', 'click', (e) => {
+    const pill = e.target.closest('[data-jump-neglected-id]');
+    if (!pill) return;
+    const prayerId = pill.dataset.jumpNeglectedId;
+    neglectedJumpOpen = false;
+    neglectedShelfOpen = false;
+    syncShelfUI('btn-toggle-neglected-shelf', 'neglected-shelf', false);
+    const btn = document.getElementById('btn-toggle-neglected-jump');
+    const pills = document.getElementById('neglected-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (pills) pills.classList.add('hidden');
+    scrollToAndHighlightElement(`#neglected-list .prayer-card[data-prayer-id="${CSS.escape(prayerId)}"]`);
+  });
+
+  onId('btn-toggle-answered-jump', 'click', () => {
+    answeredJumpOpen = !answeredJumpOpen;
+    const btn = document.getElementById('btn-toggle-answered-jump');
+    const pills = document.getElementById('answered-jump-pills');
+    if (btn) btn.setAttribute('aria-expanded', String(answeredJumpOpen));
+    if (pills) pills.classList.toggle('hidden', !answeredJumpOpen);
+  });
+  onId('answered-jump-pills', 'click', (e) => {
+    const groupPill = e.target.closest('[data-jump-answered-group-id]');
+    if (groupPill) {
+      answeredArchiveGroupId = groupPill.dataset.jumpAnsweredGroupId;
+      answeredJumpOpen = false;
+      answeredShelfOpen = false;
+      answeredGroupsReorderMode = false;
+      answeredItemsReorderMode = false;
+      renderAnsweredArchive();
+      return;
+    }
+    const tilePill = e.target.closest('[data-jump-answered-tile-id]');
+    if (tilePill) {
+      const tileId = tilePill.dataset.jumpAnsweredTileId;
+      answeredJumpOpen = false;
+      answeredShelfOpen = false;
+      syncShelfUI('btn-toggle-answered-shelf', 'answered-shelf', false);
+      const btn = document.getElementById('btn-toggle-answered-jump');
+      const pills = document.getElementById('answered-jump-pills');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (pills) pills.classList.add('hidden');
+      scrollToAndHighlightElement(`#answered-archive-grid .answered-tile-card[data-answered-tile-id="${CSS.escape(tileId)}"]`);
     }
   });
 
   // Group buttons
-  onId('btn-new-group', 'click', () => openGroupModal(null));
+  onId('btn-new-group', 'click', () => {
+    groupsDirShelfOpen = false;
+    groupsDirJumpOpen = false;
+    syncShelfUI('btn-toggle-groups-dir-shelf', 'groups-dir-shelf', false);
+    openGroupModal(null);
+  });
   onId('btn-back-groups', 'click', () => {
     activeGroupId = null;
+    closeAllViewShelves();
     renderGroupsView();
   });
   onId('btn-rename-active-group', 'click', () => {
@@ -4310,9 +4866,15 @@ function initEventListeners() {
     if (g) openGroupModal(g);
   });
   onId('btn-add-prayer', 'click', () => {
+    groupDetailShelfOpen = false;
+    groupJumpOpen = false;
+    syncShelfUI('btn-toggle-group-detail-shelf', 'group-detail-shelf', false);
     openPrayerModal(null, activeGroupId, false);
   });
   onId('btn-priority-add-prayer', 'click', () => {
+    priorityShelfOpen = false;
+    priorityJumpOpen = false;
+    syncShelfUI('btn-toggle-priority-shelf', 'priority-shelf', false);
     openPrayerModal(null, null, true);
   });
 

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v17) - Stylesheet
+   The Intercessor (v18) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2709,4 +2709,87 @@ body[data-theme="starry-night"] .floating-jump-btn:active {
     width: 18px;
     height: 18px;
   }
+}
+
+
+/* ==========================================================================
+   v18 Additions: Unified Collapsible View Shelves & Group/Tab Reorder Layout
+   ========================================================================== */
+
+.section-toolbar-shelf {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.toolbar-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.toolbar-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.toolbar-title-wrap.is-centered {
+  text-align: center;
+}
+
+.shelf-toggle-btn {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.shelf-toggle-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.shelf-toggle-btn[aria-expanded="true"] .collapsible-chevron {
+  transform: rotate(180deg);
+}
+
+.view-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.view-shelf-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.view-shelf .filter-bar {
+  margin-bottom: 0;
+}
+
+.view-shelf .group-jump-row {
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+}
+
+.answered-tile-card {
+  scroll-margin-top: 14px;
+}
+
+.answered-tile-card.highlight-jump {
+  animation: highlight-pulse 2s ease;
+}
+
+.reorder-list-fullspan {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }

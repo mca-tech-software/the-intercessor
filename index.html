@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
 <body data-theme="morning-sunrise">
   <!-- Animated Background Layer -->
@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v17</span>
+          <span class="version-pill">v18</span>
         </div>
       </div>
       <div class="header-actions">
@@ -76,14 +76,29 @@
     <main id="main-content" class="main-content">
       <!-- Priority Tab View -->
       <section id="view-priority" class="view-section hidden" aria-label="Priority Prayers">
-        <div class="section-toolbar">
-          <div>
-            <h2 class="section-title">Priority Prayers</h2>
-            <p class="section-subtitle">High-priority requests across all groups (synced live with their home group)</p>
+        <div class="section-toolbar section-toolbar-shelf">
+          <div class="toolbar-top-row">
+            <div class="toolbar-title-wrap">
+              <h2 class="section-title">Priority Prayers</h2>
+              <p class="section-subtitle">High-priority requests across all groups (synced live with their home group)</p>
+            </div>
+            <button type="button" id="btn-toggle-priority-shelf" class="btn btn-secondary btn-sm shelf-toggle-btn" aria-expanded="false" aria-controls="priority-shelf">
+              <span>Tools</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
           </div>
-          <div class="toolbar-btn-group">
-            <button id="btn-priority-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
-            <button id="btn-priority-add-prayer" class="btn btn-primary">+ Add Prayer</button>
+          <div id="priority-shelf" class="view-shelf hidden">
+            <div class="view-shelf-actions">
+              <button id="btn-priority-add-prayer" class="btn btn-primary btn-sm" type="button">+ Add Prayer</button>
+              <button id="btn-priority-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
+            </div>
+            <div id="priority-jump-row" class="group-jump-row hidden">
+              <button type="button" id="btn-toggle-priority-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="priority-jump-pills">
+                <span id="priority-jump-label">Jump to Prayer (0)</span>
+                <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              </button>
+              <div id="priority-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Priority prayers"></div>
+            </div>
           </div>
         </div>
         <div id="priority-list" class="prayer-list"></div>
@@ -93,12 +108,30 @@
       <section id="view-groups" class="view-section" aria-label="Prayer Groups">
         <!-- Groups Directory -->
         <div id="groups-list-view">
-          <div class="section-toolbar">
-            <div>
-              <h2 class="section-title">Prayer Groups</h2>
-              <p class="section-subtitle">Organize your prayer requests into groups</p>
+          <div class="section-toolbar section-toolbar-shelf">
+            <div class="toolbar-top-row">
+              <div class="toolbar-title-wrap">
+                <h2 class="section-title">Prayer Groups</h2>
+                <p class="section-subtitle">Organize your prayer requests into groups</p>
+              </div>
+              <button type="button" id="btn-toggle-groups-dir-shelf" class="btn btn-secondary btn-sm shelf-toggle-btn" aria-expanded="false" aria-controls="groups-dir-shelf">
+                <span>Tools</span>
+                <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              </button>
             </div>
-            <button id="btn-new-group" class="btn btn-primary">+ New Group</button>
+            <div id="groups-dir-shelf" class="view-shelf hidden">
+              <div class="view-shelf-actions">
+                <button id="btn-new-group" class="btn btn-primary btn-sm" type="button">+ New Group</button>
+                <button id="btn-groups-dir-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
+              </div>
+              <div id="groups-dir-jump-row" class="group-jump-row hidden">
+                <button type="button" id="btn-toggle-groups-dir-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="groups-dir-jump-pills">
+                  <span id="groups-dir-jump-label">Jump to Group (0)</span>
+                  <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+                </button>
+                <div id="groups-dir-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Prayer groups"></div>
+              </div>
+            </div>
           </div>
           <div id="groups-grid" class="groups-grid"></div>
         </div>
@@ -107,35 +140,41 @@
         <div id="group-detail-view" class="hidden">
           <div class="group-detail-header">
             <div class="group-detail-top-row">
-              <button id="btn-back-groups" class="btn btn-secondary btn-sm">&larr; Groups</button>
+              <button id="btn-back-groups" class="btn btn-secondary btn-sm" type="button">&larr; Groups</button>
               <div class="group-detail-title-wrap">
                 <h2 id="active-group-title" class="section-title"></h2>
-                <button id="btn-rename-active-group" class="icon-btn icon-btn-sm" title="Rename Group" aria-label="Rename Group">&#9998;</button>
+                <button id="btn-rename-active-group" class="icon-btn icon-btn-sm" type="button" title="Rename Group" aria-label="Rename Group">&#9998;</button>
               </div>
-              <button id="btn-add-prayer" class="btn btn-primary">+ Add Prayer</button>
-            </div>
-            <div id="group-jump-row" class="group-jump-row">
-              <button type="button" id="btn-toggle-group-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="group-jump-pills">
-                <span id="group-jump-label">Jump to Prayer (0)</span>
+              <button type="button" id="btn-toggle-group-detail-shelf" class="btn btn-secondary btn-sm shelf-toggle-btn" aria-expanded="false" aria-controls="group-detail-shelf">
+                <span>Tools</span>
                 <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
               </button>
-              <div id="group-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Prayers in this group"></div>
             </div>
-          </div>
 
-          <div class="group-controls-row">
-            <div class="filter-bar" role="tablist" aria-label="Filter prayers">
-              <button class="filter-pill active" data-filter="active">Active (<span id="count-filter-active">0</span>)</button>
-              <button class="filter-pill" data-filter="answered">Answered (<span id="count-filter-answered">0</span>)</button>
-              <button class="filter-pill" data-filter="all">All (<span id="count-filter-all">0</span>)</button>
-            </div>
-            <div class="sort-reorder-controls">
-              <select id="group-sort-select" class="text-input sort-select" aria-label="Sort prayers">
-                <option value="newest">Newest First</option>
-                <option value="custom">Custom Order</option>
-                <option value="alpha">A&ndash;Z by Title</option>
-              </select>
-              <button id="btn-group-reorder" class="btn btn-secondary btn-sm" type="button">&#8597; Reorder</button>
+            <div id="group-detail-shelf" class="view-shelf hidden">
+              <div class="view-shelf-actions">
+                <button id="btn-add-prayer" class="btn btn-primary btn-sm" type="button">+ Add Prayer</button>
+                <select id="group-sort-select" class="text-input sort-select" aria-label="Sort prayers">
+                  <option value="newest">Newest First</option>
+                  <option value="custom">Custom Order</option>
+                  <option value="alpha">A&ndash;Z by Title</option>
+                </select>
+                <button id="btn-group-reorder" class="btn btn-secondary btn-sm" type="button">&#8597; Reorder</button>
+              </div>
+
+              <div class="filter-bar" role="tablist" aria-label="Filter prayers">
+                <button class="filter-pill active" data-filter="active" type="button">Active (<span id="count-filter-active">0</span>)</button>
+                <button class="filter-pill" data-filter="answered" type="button">Answered (<span id="count-filter-answered">0</span>)</button>
+                <button class="filter-pill" data-filter="all" type="button">All (<span id="count-filter-all">0</span>)</button>
+              </div>
+
+              <div id="group-jump-row" class="group-jump-row hidden">
+                <button type="button" id="btn-toggle-group-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="group-jump-pills">
+                  <span id="group-jump-label">Jump to Prayer (0)</span>
+                  <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+                </button>
+                <div id="group-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Prayers in this group"></div>
+              </div>
             </div>
           </div>
 
@@ -145,10 +184,28 @@
 
       <!-- Neglected Prayers Tab View -->
       <section id="view-neglected" class="view-section hidden" aria-label="Neglected Prayers">
-        <div class="section-toolbar">
-          <div>
-            <h2 class="section-title">Neglected Prayers</h2>
-            <p id="neglected-subtitle" class="section-subtitle">Active prayers not prayed for in 14+ days (synced live with their home group)</p>
+        <div class="section-toolbar section-toolbar-shelf">
+          <div class="toolbar-top-row">
+            <div class="toolbar-title-wrap">
+              <h2 class="section-title">Neglected Prayers</h2>
+              <p id="neglected-subtitle" class="section-subtitle">Active prayers not prayed for in 14+ days (synced live with their home group)</p>
+            </div>
+            <button type="button" id="btn-toggle-neglected-shelf" class="btn btn-secondary btn-sm shelf-toggle-btn hidden" aria-expanded="false" aria-controls="neglected-shelf">
+              <span>Tools</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+          </div>
+          <div id="neglected-shelf" class="view-shelf hidden">
+            <div class="view-shelf-actions">
+              <button id="btn-neglected-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
+            </div>
+            <div id="neglected-jump-row" class="group-jump-row hidden">
+              <button type="button" id="btn-toggle-neglected-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="neglected-jump-pills">
+                <span id="neglected-jump-label">Jump to Prayer (0)</span>
+                <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              </button>
+              <div id="neglected-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Neglected prayers"></div>
+            </div>
           </div>
         </div>
         <div id="neglected-list" class="prayer-list"></div>
@@ -156,10 +213,29 @@
 
       <!-- Answered Prayers Tab View -->
       <section id="view-answered" class="view-section hidden" aria-label="Answered Prayers">
-        <div class="section-toolbar">
-          <div>
-            <h2 class="section-title">Answered Prayers</h2>
-            <p class="section-subtitle">Browse answered prayers by group and jump back to any original request</p>
+        <div class="section-toolbar section-toolbar-shelf">
+          <div class="toolbar-top-row">
+            <button type="button" id="btn-answered-back-groups" class="btn btn-secondary btn-sm hidden">&larr; Answered Groups</button>
+            <div class="toolbar-title-wrap" id="answered-title-wrap">
+              <h2 id="answered-heading" class="section-title">Answered Prayers</h2>
+              <p id="answered-subtitle" class="section-subtitle">Browse answered prayers by group and jump back to any original request</p>
+            </div>
+            <button type="button" id="btn-toggle-answered-shelf" class="btn btn-secondary btn-sm shelf-toggle-btn hidden" aria-expanded="false" aria-controls="answered-shelf">
+              <span>Tools</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+          </div>
+          <div id="answered-shelf" class="view-shelf hidden">
+            <div class="view-shelf-actions">
+              <button id="btn-answered-reorder" class="btn btn-secondary btn-sm hidden" type="button">&#8597; Reorder</button>
+            </div>
+            <div id="answered-jump-row" class="group-jump-row hidden">
+              <button type="button" id="btn-toggle-answered-jump" class="group-jump-toggle" aria-expanded="false" aria-controls="answered-jump-pills">
+                <span id="answered-jump-label">Jump to Group (0)</span>
+                <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              </button>
+              <div id="answered-jump-pills" class="group-jump-pills hidden" role="list" aria-label="Answered navigation"></div>
+            </div>
           </div>
         </div>
         <div id="answered-tab-body" class="answered-tab-card">
@@ -695,7 +771,7 @@
           <h4>About &amp; Updates</h4>
           <div class="about-row">
             <div>
-              <strong>The Intercessor</strong> &mdash; Version 17
+              <strong>The Intercessor</strong> &mdash; Version 18
               <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
             </div>
             <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
@@ -831,6 +907,6 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=17"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>
