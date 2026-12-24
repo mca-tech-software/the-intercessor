@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The Intercessor (v16) - Stylesheet
+   The Intercessor (v17) - Stylesheet
    ========================================================================== */
 
 :root {
@@ -2488,9 +2488,134 @@ body[data-theme="starry-night"] .prayer-jump-pill:active {
 
 
 /* ==========================================================================
-   v15 / v16 Additions: Floating Top / Bottom Scroll Jump Arrows (Bottom-Right)
+   v17 Additions: Header Fit Fix, Settings Shelves & High-Contrast Jump Arrows
    ========================================================================== */
 
+/* Keep brand, version pill, Thanks & Settings gear cleanly inside top bar */
+.app-header {
+  gap: 8px;
+  overflow: hidden;
+}
+
+.brand {
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 8px;
+}
+
+.brand-icon {
+  flex-shrink: 0;
+}
+
+.brand-text {
+  min-width: 0;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.brand-text h1 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.version-pill {
+  flex-shrink: 0;
+  padding: 2px 6px;
+}
+
+.header-actions {
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .app-header {
+    padding: 10px 10px;
+    gap: 6px;
+  }
+
+  .brand {
+    gap: 7px;
+  }
+
+  .brand-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 1.05rem;
+    border-radius: 8px;
+  }
+
+  .brand-text {
+    gap: 4px;
+  }
+
+  .brand-text h1 {
+    font-size: 1.08rem;
+  }
+
+  .version-pill {
+    font-size: 0.68rem;
+    padding: 1px 5px;
+  }
+
+  .app-header .btn-thanks {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+
+  .app-header .thanks-count-pill {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.7rem;
+  }
+
+  .app-header .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .app-header .icon-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 0.95rem;
+  }
+
+  .brand-text h1 {
+    font-size: 0.98rem;
+  }
+
+  .app-header .btn-thanks {
+    padding: 4px 7px;
+    font-size: 0.76rem;
+  }
+}
+
+/* Settings Collapsible Shelves */
+.settings-body {
+  gap: 12px;
+}
+
+.settings-updates-top {
+  padding-bottom: 12px;
+}
+
+.settings-section-shelf {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* High-Visibility Bottom-Right Floating Jump Triangles */
 .floating-scroll-jumps {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
@@ -2498,7 +2623,7 @@ body[data-theme="starry-night"] .prayer-jump-pill:active {
   z-index: 250;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   pointer-events: none;
 }
 
@@ -2515,42 +2640,60 @@ body[data-theme="starry-night"] .prayer-jump-pill:active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--header-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--text);
-  font-size: 1.05rem;
-  font-weight: 700;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: #d97706;
+  color: #ffffff;
   line-height: 1;
   cursor: pointer;
-  box-shadow: var(--shadow);
-  opacity: 0.88;
-  transition: opacity 0.16s ease, transform 0.14s ease, color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+  opacity: 0.96;
+  transition: opacity 0.16s ease, transform 0.14s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.floating-jump-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 .floating-jump-btn:hover,
 .floating-jump-btn:active {
   opacity: 1;
-  color: var(--accent);
-  border-color: var(--accent);
-  transform: scale(1.05);
+  background: #b45309;
+  transform: scale(1.06);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+body[data-theme="christmas"] .floating-jump-btn,
+body[data-theme="starry-night"] .floating-jump-btn {
+  background: #f59e0b;
+  color: #0e1726;
+  border-color: rgba(255, 255, 255, 0.88);
+}
+
+body[data-theme="christmas"] .floating-jump-btn:hover,
+body[data-theme="christmas"] .floating-jump-btn:active,
+body[data-theme="starry-night"] .floating-jump-btn:hover,
+body[data-theme="starry-night"] .floating-jump-btn:active {
+  background: #fbbf24;
+  color: #0e1726;
 }
 
 .floating-jump-btn.is-edge {
   opacity: 0.28;
   pointer-events: none;
   transform: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 @media (max-width: 600px) {
   .floating-scroll-jumps {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
     right: 10px;
-    gap: 6px;
+    gap: 8px;
   }
 
   .floating-scroll-jumps.in-overlay {
@@ -2558,8 +2701,12 @@ body[data-theme="starry-night"] .prayer-jump-pill:active {
   }
 
   .floating-jump-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 0.95rem;
+    width: 40px;
+    height: 40px;
+  }
+
+  .floating-jump-icon {
+    width: 18px;
+    height: 18px;
   }
 }

@@ -1,8 +1,8 @@
 /* ==========================================================================
-   The Intercessor (v16) - Offline-First Prayer Journal PWA
+   The Intercessor (v17) - Offline-First Prayer Journal PWA
    ========================================================================== */
 
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 const STORAGE_KEY = 'the_intercessor_data_v1';
 
 const THEMES = [
@@ -2205,7 +2205,6 @@ function openThanksItemModal(item) {
   document.getElementById('thanks-item-edit-id').value = isEdit ? item.id : '';
   document.getElementById('thanks-item-text-input').value = isEdit ? item.text : '';
   openModal('modal-thanks-item');
-  setTimeout(() => document.getElementById('thanks-item-text-input').focus(), 50);
 }
 
 function renderThanksList() {
@@ -2360,6 +2359,9 @@ function updateBodyScrollLock() {
 function openModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
+  if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   modal.classList.remove('hidden');
   const body = modal.querySelector('.modal-body');
   if (body) body.scrollTop = 0;
@@ -2387,7 +2389,6 @@ function openGroupModal(group) {
   const input = document.getElementById('group-title-input');
   input.value = group ? group.title : '';
   openModal('modal-group');
-  setTimeout(() => input.focus(), 50);
 }
 
 function confirmDeleteGroup(group) {
@@ -2449,10 +2450,10 @@ function openPrayerModal(prayer, defaultGroupId = null, defaultPriority = false)
   delBtn.classList.toggle('hidden', !isEdit);
 
   openModal('modal-prayer');
-  setTimeout(() => {
-    if (isEdit) document.getElementById('prayer-text-input').focus();
-    else document.getElementById('prayer-title-input').focus();
-  }, 50);
+  const defaultPrayerField = isEdit
+    ? document.getElementById('prayer-text-input')
+    : document.getElementById('prayer-title-input');
+  if (defaultPrayerField) setModalDictationTarget('modal-prayer', defaultPrayerField);
 }
 
 function openParentInfoModal(prayer) {
@@ -2464,7 +2465,6 @@ function openParentInfoModal(prayer) {
   document.getElementById('quick-spouse-birthday-input').value = prayer.spouseBirthday || '';
   updateQuickInfoBirthdayLabels();
   openModal('modal-parent-info');
-  setTimeout(() => document.getElementById('quick-birthday-input').focus(), 50);
 }
 
 function openChildModal(prayerId, child, expandInfo = false, clearForNewPrayer = false) {
@@ -2505,17 +2505,15 @@ function openChildModal(prayerId, child, expandInfo = false, clearForNewPrayer =
 
   resetExpandToggles();
   openModal('modal-child');
-  setTimeout(() => {
-    const focusEl = clearForNewPrayer
-      ? document.getElementById('child-prayer-input')
-      : expandInfo
-      ? document.getElementById('child-birthday-input')
-      : document.getElementById('child-name-input');
-    focusEl.focus();
-    if (expandInfo) {
-      infoBody.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, 60);
+  const defaultChildField = clearForNewPrayer
+    ? document.getElementById('child-prayer-input')
+    : expandInfo
+    ? document.getElementById('child-birthday-input')
+    : document.getElementById('child-name-input');
+  if (defaultChildField) setModalDictationTarget('modal-child', defaultChildField);
+  if (expandInfo) {
+    setTimeout(() => infoBody.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+  }
 }
 
 function openGrandchildModal(prayerId, childId, grandchild, clearForNewPrayer = false) {
@@ -2531,12 +2529,10 @@ function openGrandchildModal(prayerId, childId, grandchild, clearForNewPrayer = 
   updateGrandchildBirthdayLabel();
   resetExpandToggles();
   openModal('modal-grandchild');
-  setTimeout(() => {
-    const focusEl = clearForNewPrayer
-      ? document.getElementById('grandchild-note-input')
-      : document.getElementById('grandchild-name-input');
-    focusEl.focus();
-  }, 50);
+  const defaultGcField = clearForNewPrayer
+    ? document.getElementById('grandchild-note-input')
+    : document.getElementById('grandchild-name-input');
+  if (defaultGcField) setModalDictationTarget('modal-grandchild', defaultGcField);
 }
 
 function openAdditionalModal(prayerId, item, childId = null, grandchildId = null) {
@@ -2570,7 +2566,6 @@ function openAdditionalModal(prayerId, item, childId = null, grandchildId = null
 
   resetExpandToggles();
   openModal('modal-additional');
-  setTimeout(() => document.getElementById('additional-text-input').focus(), 50);
 }
 
 function openPromoteModal(parentPrayer, subItem) {
@@ -2582,7 +2577,6 @@ function openPromoteModal(parentPrayer, subItem) {
   document.getElementById('promote-text-input').value = subItem.text;
   document.getElementById('promote-priority-check').checked = false;
   openModal('modal-promote');
-  setTimeout(() => document.getElementById('promote-title-input').select(), 50);
 }
 
 function openAnsweredModal(prayer, ansItem, sourceType = 'parent', sourceObj = null, childObj = null, grandchildObj = null) {
@@ -2676,7 +2670,6 @@ function openAnsweredModal(prayer, ansItem, sourceType = 'parent', sourceObj = n
   document.getElementById('answered-mark-parent-check').checked = sourceType === 'parent';
 
   openModal('modal-answered');
-  setTimeout(() => document.getElementById('answered-explanation-input').focus(), 50);
 }
 
 // ==========================================================================
@@ -3151,12 +3144,13 @@ function renderThemeSwatches() {
   });
 }
 
-// Lightweight 60fps Canvas Background Animator
+// Realistic 60fps Seasonal Canvas Background Animator (v17)
 const BgAnimator = (() => {
   const canvas = document.getElementById('bg-canvas');
   const ctx = canvas.getContext('2d');
   let rafId = null;
   let particles = [];
+  let shootingStar = null;
   let currentTheme = 'morning-sunrise';
   let enabled = true;
   let width = 0;
@@ -3172,103 +3166,333 @@ const BgAnimator = (() => {
     if (enabled) initParticles();
   });
 
+  function drawSnowflake(x, y, radius, angle, alpha, variant) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(0.8, radius * 0.13);
+
+    const arm = radius;
+    const b1 = arm * 0.48;
+    const b2 = arm * 0.74;
+    const s1 = arm * 0.30;
+    const s2 = arm * 0.22;
+
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      // Main crystal spoke
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -arm);
+      // Inner V-barbs
+      ctx.moveTo(0, -b1);
+      ctx.lineTo(-s1 * 0.72, -b1 - s1 * 0.72);
+      ctx.moveTo(0, -b1);
+      ctx.lineTo(s1 * 0.72, -b1 - s1 * 0.72);
+      // Outer V-barbs for larger flakes
+      if (variant === 1 || arm >= 6.5) {
+        ctx.moveTo(0, -b2);
+        ctx.lineTo(-s2 * 0.72, -b2 - s2 * 0.72);
+        ctx.moveTo(0, -b2);
+        ctx.lineTo(s2 * 0.72, -b2 - s2 * 0.72);
+      }
+      ctx.stroke();
+      ctx.rotate(Math.PI / 3);
+    }
+
+    // Subtle crystalline center hex dot
+    ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha + 0.12)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(0.9, radius * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAutumnLeaf(p) {
+    const s = p.size;
+    const tilt = 0.45 + 0.55 * Math.abs(Math.cos(p.flutter));
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.scale(1, tilt);
+    ctx.globalAlpha = p.alpha;
+
+    ctx.fillStyle = p.color;
+    ctx.strokeStyle = p.veinColor;
+    ctx.lineWidth = 1;
+
+    ctx.beginPath();
+    if (p.leafType === 'maple') {
+      // 5-lobed maple leaf silhouette
+      ctx.moveTo(0, s * 0.85);
+      ctx.lineTo(-s * 0.22, s * 0.45);
+      ctx.lineTo(-s * 0.78, s * 0.55);
+      ctx.lineTo(-s * 0.55, s * 0.15);
+      ctx.lineTo(-s * 0.98, -s * 0.08);
+      ctx.lineTo(-s * 0.45, -s * 0.25);
+      ctx.lineTo(-s * 0.52, -s * 0.72);
+      ctx.lineTo(-s * 0.16, -s * 0.48);
+      ctx.lineTo(0, -s * 1.05);
+      ctx.lineTo(s * 0.16, -s * 0.48);
+      ctx.lineTo(s * 0.52, -s * 0.72);
+      ctx.lineTo(s * 0.45, -s * 0.25);
+      ctx.lineTo(s * 0.98, -s * 0.08);
+      ctx.lineTo(s * 0.55, s * 0.15);
+      ctx.lineTo(s * 0.78, s * 0.55);
+      ctx.lineTo(s * 0.22, s * 0.45);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stem & 3 main veins
+      ctx.beginPath();
+      ctx.moveTo(0, s * 1.25);
+      ctx.lineTo(0, -s * 0.85);
+      ctx.moveTo(0, s * 0.25);
+      ctx.lineTo(-s * 0.68, -s * 0.05);
+      ctx.moveTo(0, s * 0.25);
+      ctx.lineTo(s * 0.68, -s * 0.05);
+      ctx.moveTo(0, -s * 0.1);
+      ctx.lineTo(-s * 0.36, -s * 0.52);
+      ctx.moveTo(0, -s * 0.1);
+      ctx.lineTo(s * 0.36, -s * 0.52);
+      ctx.stroke();
+    } else {
+      // Scalloped oak leaf silhouette
+      ctx.moveTo(0, s * 0.9);
+      ctx.bezierCurveTo(-s * 0.42, s * 0.72, -s * 0.55, s * 0.35, -s * 0.28, s * 0.22);
+      ctx.bezierCurveTo(-s * 0.68, s * 0.1, -s * 0.72, -s * 0.26, -s * 0.32, -s * 0.35);
+      ctx.bezierCurveTo(-s * 0.58, -s * 0.58, -s * 0.35, -s * 0.95, 0, -s * 1.05);
+      ctx.bezierCurveTo(s * 0.35, -s * 0.95, s * 0.58, -s * 0.58, s * 0.32, -s * 0.35);
+      ctx.bezierCurveTo(s * 0.72, -s * 0.26, s * 0.68, s * 0.1, s * 0.28, s * 0.22);
+      ctx.bezierCurveTo(s * 0.55, s * 0.35, s * 0.42, s * 0.72, 0, s * 0.9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Stem & midrib with side veins
+      ctx.beginPath();
+      ctx.moveTo(0, s * 1.25);
+      ctx.lineTo(0, -s * 0.88);
+      ctx.moveTo(0, s * 0.35);
+      ctx.lineTo(-s * 0.32, s * 0.12);
+      ctx.moveTo(0, s * 0.35);
+      ctx.lineTo(s * 0.32, s * 0.12);
+      ctx.moveTo(0, -s * 0.15);
+      ctx.lineTo(-s * 0.34, -s * 0.36);
+      ctx.moveTo(0, -s * 0.15);
+      ctx.lineTo(s * 0.34, -s * 0.36);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBlossomPetal(p) {
+    const s = p.size;
+    const tilt = 0.55 + 0.45 * Math.abs(Math.cos(p.flutter));
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.scale(1, tilt);
+
+    const grad = ctx.createRadialGradient(0, -s * 0.2, s * 0.1, 0, 0, s * 1.1);
+    grad.addColorStop(0, p.innerColor);
+    grad.addColorStop(1, p.outerColor);
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.85);
+    ctx.bezierCurveTo(-s * 0.85, s * 0.35, -s * 0.75, -s * 0.65, -s * 0.16, -s * 0.85);
+    ctx.quadraticCurveTo(0, -s * 0.62, s * 0.16, -s * 0.85);
+    ctx.bezierCurveTo(s * 0.75, -s * 0.65, s * 0.85, s * 0.35, 0, s * 0.85);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSoftCloud(p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    const puffs = [
+      { ox: 0, oy: 0, r: p.w * 0.26 },
+      { ox: p.w * 0.22, oy: -p.w * 0.09, r: p.w * 0.32 },
+      { ox: p.w * 0.48, oy: -p.w * 0.04, r: p.w * 0.28 },
+      { ox: p.w * 0.68, oy: p.w * 0.03, r: p.w * 0.22 }
+    ];
+    for (const pf of puffs) {
+      const g = ctx.createRadialGradient(pf.ox, pf.oy - pf.r * 0.2, pf.r * 0.1, pf.ox, pf.oy, pf.r);
+      g.addColorStop(0, `rgba(255, 255, 255, ${p.alpha})`);
+      g.addColorStop(0.65, `rgba(255, 255, 255, ${p.alpha * 0.55})`);
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(pf.ox, pf.oy, pf.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawStar(p) {
+    const alpha = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(p.phase));
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = `rgba(242, 247, 255, ${alpha})`;
+    if (p.sparkle) {
+      const r = p.r * 2.4;
+      const inner = p.r * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(inner, -inner);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(inner, inner);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-inner, inner);
+      ctx.lineTo(-r, 0);
+      ctx.lineTo(-inner, -inner);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function initParticles() {
     particles = [];
+    shootingStar = null;
     if (currentTheme === 'classic-parchment') return;
 
     const count =
       currentTheme === 'starry-night'
-        ? 75
+        ? 85
         : currentTheme === 'summer-sky'
         ? 7
         : currentTheme === 'autumn-leaves'
-        ? 26
+        ? 24
         : currentTheme === 'christmas'
-        ? 55
+        ? 54
         : currentTheme === 'winter-snow'
-        ? 52
+        ? 46
         : currentTheme === 'spring-meadow'
-        ? 28
+        ? 26
         : 22;
 
-    const leafColors = ['#b91c1c', '#d97706', '#ea580c', '#eab308', '#9a3412'];
-    const christmasLightColors = ['#fde047', '#f87171', '#4ade80', '#fef08a'];
+    const leafPalette = [
+      { fill: '#b91c1c', vein: 'rgba(70, 12, 12, 0.45)' },
+      { fill: '#c2410c', vein: 'rgba(68, 22, 6, 0.42)' },
+      { fill: '#d97706', vein: 'rgba(84, 42, 4, 0.42)' },
+      { fill: '#ca8a04', vein: 'rgba(78, 52, 4, 0.40)' },
+      { fill: '#9a3412', vein: 'rgba(54, 18, 6, 0.45)' }
+    ];
+    const christmasLightColors = ['#fde047', '#f87171', '#4ade80', '#fef08a', '#fb923c'];
 
     for (let i = 0; i < count; i++) {
       if (currentTheme === 'christmas') {
         const isLight = i < 16;
-        particles.push({
-          kind: isLight ? 'light' : 'snow',
-          x: Math.random() * width,
-          y: isLight ? Math.random() * (height * 0.45) : Math.random() * height,
-          r: isLight ? 2.5 + Math.random() * 2.5 : 1.5 + Math.random() * 3,
-          vy: isLight ? 0 : 0.45 + Math.random() * 0.85,
-          vx: isLight ? 0 : (Math.random() - 0.5) * 0.5,
-          phase: Math.random() * Math.PI * 2,
-          color: isLight ? christmasLightColors[i % christmasLightColors.length] : '#ffffff'
-        });
+        if (isLight) {
+          particles.push({
+            kind: 'light',
+            x: Math.random() * width,
+            y: Math.random() * (height * 0.42),
+            r: 2.6 + Math.random() * 2.6,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.02 + Math.random() * 0.025,
+            color: christmasLightColors[i % christmasLightColors.length]
+          });
+        } else {
+          particles.push({
+            kind: 'snowflake',
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: 4.5 + Math.random() * 7.5,
+            vy: 0.4 + Math.random() * 0.75,
+            vx: (Math.random() - 0.5) * 0.45,
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 0.015,
+            phase: Math.random() * Math.PI * 2,
+            alpha: 0.48 + Math.random() * 0.4,
+            variant: i % 2
+          });
+        }
       } else if (currentTheme === 'autumn-leaves') {
+        const pal = leafPalette[i % leafPalette.length];
         particles.push({
           kind: 'leaf',
+          leafType: i % 2 === 0 ? 'maple' : 'oak',
           x: Math.random() * width,
           y: Math.random() * height,
-          size: 8 + Math.random() * 10,
-          vy: 0.65 + Math.random() * 1.0,
-          vx: (Math.random() - 0.4) * 0.8,
+          size: 11 + Math.random() * 11,
+          vy: 0.55 + Math.random() * 0.85,
+          vx: (Math.random() - 0.35) * 0.7,
           angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.03,
+          spin: (Math.random() - 0.5) * 0.022,
           sway: Math.random() * Math.PI * 2,
-          color: leafColors[i % leafColors.length]
+          flutter: Math.random() * Math.PI * 2,
+          flutterSpeed: 0.025 + Math.random() * 0.03,
+          alpha: 0.74 + Math.random() * 0.22,
+          color: pal.fill,
+          veinColor: pal.vein
         });
       } else if (currentTheme === 'winter-snow') {
         particles.push({
-          kind: 'snow',
+          kind: 'snowflake',
           x: Math.random() * width,
           y: Math.random() * height,
-          r: 1.5 + Math.random() * 3.2,
-          vy: 0.5 + Math.random() * 0.9,
-          vx: (Math.random() - 0.5) * 0.6,
-          phase: Math.random() * Math.PI * 2
+          r: 4.5 + Math.random() * 8.5,
+          vy: 0.42 + Math.random() * 0.8,
+          vx: (Math.random() - 0.5) * 0.5,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.016,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.5 + Math.random() * 0.42,
+          variant: i % 2
         });
       } else if (currentTheme === 'spring-meadow') {
+        const pink = i % 3 !== 0;
         particles.push({
           kind: 'petal',
           x: Math.random() * width,
           y: Math.random() * height,
-          size: 5 + Math.random() * 6,
-          vy: 0.45 + Math.random() * 0.7,
-          vx: 0.3 + Math.random() * 0.5,
+          size: 6.5 + Math.random() * 6.5,
+          vy: 0.4 + Math.random() * 0.65,
+          vx: 0.25 + Math.random() * 0.5,
           angle: Math.random() * Math.PI * 2,
-          spin: (Math.random() - 0.5) * 0.025,
-          color: i % 2 === 0 ? 'rgba(255, 228, 238, 0.85)' : 'rgba(255, 255, 255, 0.82)'
+          spin: (Math.random() - 0.5) * 0.02,
+          flutter: Math.random() * Math.PI * 2,
+          flutterSpeed: 0.025 + Math.random() * 0.025,
+          innerColor: pink ? 'rgba(255, 240, 246, 0.92)' : 'rgba(255, 255, 255, 0.92)',
+          outerColor: pink ? 'rgba(249, 168, 212, 0.78)' : 'rgba(254, 240, 245, 0.72)'
         });
       } else if (currentTheme === 'summer-sky') {
         particles.push({
           kind: 'cloud',
           x: Math.random() * width,
-          y: 40 + Math.random() * (height * 0.55),
-          w: 110 + Math.random() * 110,
-          vx: 0.15 + Math.random() * 0.25,
-          alpha: 0.16 + Math.random() * 0.14
+          y: 36 + Math.random() * (height * 0.52),
+          w: 130 + Math.random() * 130,
+          vx: 0.14 + Math.random() * 0.24,
+          alpha: 0.22 + Math.random() * 0.18
         });
       } else if (currentTheme === 'starry-night') {
         particles.push({
           kind: 'star',
           x: Math.random() * width,
           y: Math.random() * height,
-          r: 0.8 + Math.random() * 1.8,
+          r: 0.8 + Math.random() * 1.7,
           phase: Math.random() * Math.PI * 2,
-          speed: 0.015 + Math.random() * 0.025
+          speed: 0.014 + Math.random() * 0.026,
+          sparkle: i < 16
         });
       } else {
-        // morning-sunrise gentle warm motes
+        // morning-sunrise soft glowing golden bokeh motes
         particles.push({
           kind: 'mote',
           x: Math.random() * width,
           y: Math.random() * height,
-          r: 2 + Math.random() * 4,
-          vy: -(0.18 + Math.random() * 0.35),
-          phase: Math.random() * Math.PI * 2
+          r: 4 + Math.random() * 9,
+          vy: -(0.16 + Math.random() * 0.3),
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.2 + Math.random() * 0.24
         });
       }
     }
@@ -3277,93 +3501,109 @@ const BgAnimator = (() => {
   function step() {
     ctx.clearRect(0, 0, width, height);
     for (const p of particles) {
-      if (p.kind === 'snow') {
-        p.phase += 0.015;
+      if (p.kind === 'snowflake') {
+        p.phase += 0.014;
+        p.angle += p.spin;
         p.y += p.vy;
-        p.x += p.vx + Math.sin(p.phase) * 0.35;
-        if (p.y > height + 8) { p.y = -8; p.x = Math.random() * width; }
-        if (p.x > width + 8) p.x = -8;
-        if (p.x < -8) p.x = width + 8;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        p.x += p.vx + Math.sin(p.phase) * 0.42;
+        if (p.y > height + 18) { p.y = -18; p.x = Math.random() * width; }
+        if (p.x > width + 18) p.x = -18;
+        if (p.x < -18) p.x = width + 18;
+        drawSnowflake(p.x, p.y, p.r, p.angle, p.alpha, p.variant);
       } else if (p.kind === 'light') {
-        p.phase += 0.03;
-        const alpha = 0.3 + 0.55 * (0.5 + 0.5 * Math.sin(p.phase));
+        p.phase += p.speed;
+        const alpha = 0.28 + 0.62 * (0.5 + 0.5 * Math.sin(p.phase));
+        const halo = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.r * 4.5);
+        halo.addColorStop(0, p.color);
+        halo.addColorStop(0.35, p.color);
+        halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 12;
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 0.55, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       } else if (p.kind === 'leaf') {
-        p.sway += 0.02;
+        p.sway += 0.018;
+        p.flutter += p.flutterSpeed;
         p.angle += p.spin;
         p.y += p.vy;
-        p.x += p.vx + Math.sin(p.sway) * 0.75;
-        if (p.y > height + 20) { p.y = -20; p.x = Math.random() * width; }
-        if (p.x > width + 20) p.x = -20;
-        if (p.x < -20) p.x = width + 20;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle);
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = 0.82;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(60, 20, 5, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(-p.size, 0);
-        ctx.lineTo(p.size, 0);
-        ctx.stroke();
-        ctx.restore();
+        p.x += p.vx + Math.sin(p.sway) * 0.85;
+        if (p.y > height + 28) { p.y = -28; p.x = Math.random() * width; }
+        if (p.x > width + 28) p.x = -28;
+        if (p.x < -28) p.x = width + 28;
+        drawAutumnLeaf(p);
       } else if (p.kind === 'petal') {
         p.angle += p.spin;
+        p.flutter += p.flutterSpeed;
         p.y += p.vy;
-        p.x += p.vx + Math.sin(p.angle) * 0.4;
-        if (p.y > height + 15) { p.y = -15; p.x = Math.random() * width; }
-        if (p.x > width + 15) p.x = -15;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.size, p.size * 0.6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        p.x += p.vx + Math.sin(p.flutter) * 0.45;
+        if (p.y > height + 20) { p.y = -20; p.x = Math.random() * width; }
+        if (p.x > width + 20) p.x = -20;
+        drawBlossomPetal(p);
       } else if (p.kind === 'cloud') {
         p.x += p.vx;
         if (p.x - p.w > width) p.x = -p.w;
-        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.w * 0.25, 0, Math.PI * 2);
-        ctx.arc(p.x + p.w * 0.22, p.y - p.w * 0.08, p.w * 0.3, 0, Math.PI * 2);
-        ctx.arc(p.x + p.w * 0.48, p.y, p.w * 0.24, 0, Math.PI * 2);
-        ctx.fill();
+        drawSoftCloud(p);
       } else if (p.kind === 'star') {
         p.phase += p.speed;
-        const alpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(p.phase));
-        ctx.fillStyle = `rgba(240, 246, 255, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        drawStar(p);
       } else if (p.kind === 'mote') {
-        p.phase += 0.015;
+        p.phase += 0.014;
         p.y += p.vy;
-        p.x += Math.sin(p.phase) * 0.25;
-        if (p.y < -12) { p.y = height + 12; p.x = Math.random() * width; }
-        ctx.fillStyle = 'rgba(255, 248, 225, 0.38)';
+        p.x += Math.sin(p.phase) * 0.28;
+        if (p.y < -18) { p.y = height + 18; p.x = Math.random() * width; }
+        const g = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.r);
+        g.addColorStop(0, `rgba(255, 250, 232, ${p.alpha})`);
+        g.addColorStop(1, 'rgba(255, 245, 210, 0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+
+    // Occasional gentle shooting star on Starry Night
+    if (currentTheme === 'starry-night') {
+      if (!shootingStar && Math.random() < 0.0035) {
+        shootingStar = {
+          x: width * (0.2 + Math.random() * 0.75),
+          y: height * (0.05 + Math.random() * 0.3),
+          vx: -(6 + Math.random() * 4),
+          vy: 2.2 + Math.random() * 2,
+          life: 1.0
+        };
+      }
+      if (shootingStar) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(
+          shootingStar.x,
+          shootingStar.y,
+          shootingStar.x - shootingStar.vx * 8,
+          shootingStar.y - shootingStar.vy * 8
+        );
+        grad.addColorStop(0, `rgba(255, 255, 255, ${shootingStar.life * 0.85})`);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(shootingStar.x, shootingStar.y);
+        ctx.lineTo(shootingStar.x - shootingStar.vx * 8, shootingStar.y - shootingStar.vy * 8);
+        ctx.stroke();
+        ctx.restore();
+        shootingStar.x += shootingStar.vx;
+        shootingStar.y += shootingStar.vy;
+        shootingStar.life -= 0.025;
+        if (shootingStar.life <= 0) shootingStar = null;
+      }
+    }
+
     rafId = requestAnimationFrame(step);
   }
 
@@ -4313,13 +4553,21 @@ function initEventListeners() {
     });
   });
 
-  // Collapsible Background & Theme inside Settings
-  onId('btn-toggle-settings-theme', 'click', () => {
-    const btn = document.getElementById('btn-toggle-settings-theme');
-    const grid = document.getElementById('theme-grid');
-    const isOpen = btn.getAttribute('aria-expanded') === 'true';
-    btn.setAttribute('aria-expanded', String(!isOpen));
-    grid.classList.toggle('hidden', isOpen);
+  // Collapsible Shelves inside Settings (Theme, Display, Import, Backups)
+  [
+    ['btn-toggle-settings-theme', 'theme-grid'],
+    ['btn-toggle-settings-display', 'settings-display-body'],
+    ['btn-toggle-settings-import', 'settings-import-body'],
+    ['btn-toggle-settings-backup', 'settings-backup-body']
+  ].forEach(([btnId, bodyId]) => {
+    onId(btnId, 'click', () => {
+      const btn = document.getElementById(btnId);
+      const body = document.getElementById(bodyId);
+      if (!btn || !body) return;
+      const isOpen = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!isOpen));
+      body.classList.toggle('hidden', isOpen);
+    });
   });
 
   onId('btn-toggle-child-info-form', 'click', () => {
@@ -4904,15 +5152,22 @@ function initEventListeners() {
     render();
   });
 
-  // Settings Modal (Background & Theme starts collapsed by default)
+  // Settings Modal (Updates open at top; all 4 option shelves start collapsed)
   onId('btn-settings', 'click', () => {
     applyThemeAndSettings();
-    const themeToggleBtn = document.getElementById('btn-toggle-settings-theme');
-    const themeGrid = document.getElementById('theme-grid');
-    if (themeToggleBtn && themeGrid) {
-      themeToggleBtn.setAttribute('aria-expanded', 'false');
-      themeGrid.classList.add('hidden');
-    }
+    [
+      ['btn-toggle-settings-theme', 'theme-grid'],
+      ['btn-toggle-settings-display', 'settings-display-body'],
+      ['btn-toggle-settings-import', 'settings-import-body'],
+      ['btn-toggle-settings-backup', 'settings-backup-body']
+    ].forEach(([btnId, bodyId]) => {
+      const btn = document.getElementById(btnId);
+      const body = document.getElementById(bodyId);
+      if (btn && body) {
+        btn.setAttribute('aria-expanded', 'false');
+        body.classList.add('hidden');
+      }
+    });
     openModal('modal-settings');
   });
 

@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body data-theme="morning-sunrise">
   <!-- Animated Background Layer -->
@@ -35,7 +35,7 @@
         <span class="brand-icon" aria-hidden="true">&#10013;</span>
         <div class="brand-text">
           <h1>The Intercessor</h1>
-          <span class="version-pill">v16</span>
+          <span class="version-pill">v17</span>
         </div>
       </div>
       <div class="header-actions">
@@ -690,8 +690,20 @@
         <button class="icon-btn modal-close" data-close="modal-settings" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body settings-body">
-        <!-- Backgrounds & Themes (Collapsible, collapsed by default) -->
-        <section class="settings-section">
+        <!-- Updates & About (Always open at top) -->
+        <section class="settings-section settings-updates-top">
+          <h4>About &amp; Updates</h4>
+          <div class="about-row">
+            <div>
+              <strong>The Intercessor</strong> &mdash; Version 17
+              <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
+            </div>
+            <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
+          </div>
+        </section>
+
+        <!-- Collapsible Shelf: Background & Theme -->
+        <section class="settings-section settings-section-shelf">
           <div class="collapsible-form-section">
             <button type="button" id="btn-toggle-settings-theme" class="collapsible-form-toggle" aria-expanded="false" aria-controls="theme-grid">
               <span id="settings-theme-toggle-label">Background &amp; Theme</span>
@@ -701,92 +713,101 @@
           </div>
         </section>
 
-        <!-- Display Preferences -->
-        <section class="settings-section">
-          <h4>Display Options</h4>
-          <label class="switch-row">
-            <div>
-              <strong>Animated Background Motion</strong>
-              <p class="small-muted">Gently falling snow, autumn leaves, petals, clouds, or twinkling stars</p>
-            </div>
-            <input type="checkbox" id="setting-motion" class="toggle-input" />
-          </label>
-          <label class="switch-row">
-            <div>
-              <strong>Show Elapsed Day Counter</strong>
-              <p class="small-muted">Display elapsed days on prayer cards and in Pray Now mode</p>
-            </div>
-            <input type="checkbox" id="setting-show-elapsed" class="toggle-input" />
-          </label>
-          <div class="setting-inline-row">
-            <div>
-              <strong>Neglected Prayers Clock (Days)</strong>
-              <p class="small-muted">Show active prayers in the Neglected tab after this many days without praying</p>
-            </div>
-            <input type="number" id="setting-neglected-days" class="text-input days-input" min="1" max="365" value="14" />
-          </div>
-          <div class="setting-inline-row reset-timers-row">
-            <div>
-              <strong>Reset All Timers</strong>
-              <p class="small-muted">Restart elapsed day counters and neglected clocks from today on all active prayers (keeps all prayers, dates, and answers intact)</p>
-            </div>
-            <button type="button" id="btn-reset-all-timers" class="btn btn-secondary btn-sm">Reset Timers</button>
-          </div>
-        </section>
-
-        <!-- Spreadsheet Import -->
-        <section class="settings-section">
-          <h4>Spreadsheet Import (.xlsx or .csv)</h4>
-          <p class="small-muted">Columns: <code>Group</code>, <code>Title</code>, <code>Date Created</code>, <code>Prayer Request</code>, <code>Priority</code>, <code>Additional Requests</code>, <code>Answered Title</code>, <code>Date Answered</code>, <code>Answer Explanation</code>. Multi-sheet <code>.xlsx</code> files use sheet names as Groups if no Group column is present.</p>
-          <div class="import-controls">
-            <label class="btn btn-secondary file-btn">
-              Choose .xlsx or .csv File
-              <input type="file" id="input-import-spreadsheet" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
-            </label>
-            <button type="button" id="btn-download-template" class="btn btn-ghost">Download Sample Template (.csv)</button>
-          </div>
-          <div id="import-preview-box" class="import-preview hidden">
-            <div id="import-preview-summary"></div>
-            <div class="import-mode-row">
-              <label class="radio-row">
-                <input type="radio" name="import-mode" value="merge" checked />
-                <span>Merge with existing prayers</span>
+        <!-- Collapsible Shelf: Display Options -->
+        <section class="settings-section settings-section-shelf">
+          <div class="collapsible-form-section">
+            <button type="button" id="btn-toggle-settings-display" class="collapsible-form-toggle" aria-expanded="false" aria-controls="settings-display-body">
+              <span>Display Options</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="settings-display-body" class="collapsible-form-body hidden">
+              <label class="switch-row">
+                <div>
+                  <strong>Animated Background Motion</strong>
+                  <p class="small-muted">Realistic falling snowflakes, autumn leaves, blossom petals, clouds, or twinkling stars</p>
+                </div>
+                <input type="checkbox" id="setting-motion" class="toggle-input" />
               </label>
-              <label class="radio-row">
-                <input type="radio" name="import-mode" value="replace" />
-                <span>Replace all existing data</span>
+              <label class="switch-row">
+                <div>
+                  <strong>Show Elapsed Day Counter</strong>
+                  <p class="small-muted">Display elapsed days on prayer cards and in Pray Now mode</p>
+                </div>
+                <input type="checkbox" id="setting-show-elapsed" class="toggle-input" />
               </label>
-            </div>
-            <div class="import-preview-actions">
-              <button type="button" id="btn-cancel-import" class="btn btn-secondary btn-sm">Cancel</button>
-              <button type="button" id="btn-confirm-import" class="btn btn-primary btn-sm">Confirm Import</button>
+              <div class="setting-inline-row">
+                <div>
+                  <strong>Neglected Prayers Clock (Days)</strong>
+                  <p class="small-muted">Show active prayers in the Neglected tab after this many days without praying</p>
+                </div>
+                <input type="number" id="setting-neglected-days" class="text-input days-input" min="1" max="365" value="14" />
+              </div>
+              <div class="setting-inline-row reset-timers-row">
+                <div>
+                  <strong>Reset All Timers</strong>
+                  <p class="small-muted">Restart elapsed day counters and neglected clocks from today on all active prayers (keeps all prayers, dates, and answers intact)</p>
+                </div>
+                <button type="button" id="btn-reset-all-timers" class="btn btn-secondary btn-sm">Reset Timers</button>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- Persistent Backup & Export -->
-        <section class="settings-section">
-          <h4>Persistent Data &amp; Backups (Unencrypted)</h4>
-          <p class="small-muted">All changes auto-save on this device. Export a plain JSON backup or CSV spreadsheet anytime to keep a copy or transfer devices.</p>
-          <div class="settings-btn-row">
-            <button type="button" id="btn-export-json" class="btn btn-secondary">Export JSON Backup</button>
-            <label class="btn btn-secondary file-btn">
-              Restore JSON Backup
-              <input type="file" id="input-restore-json" accept=".json,.txt,application/json,text/plain" hidden />
-            </label>
-            <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
+        <!-- Collapsible Shelf: Spreadsheet Import -->
+        <section class="settings-section settings-section-shelf">
+          <div class="collapsible-form-section">
+            <button type="button" id="btn-toggle-settings-import" class="collapsible-form-toggle" aria-expanded="false" aria-controls="settings-import-body">
+              <span>Spreadsheet Import (.xlsx or .csv)</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="settings-import-body" class="collapsible-form-body hidden">
+              <p class="small-muted">Columns: <code>Group</code>, <code>Title</code>, <code>Date Created</code>, <code>Prayer Request</code>, <code>Priority</code>, <code>Additional Requests</code>, <code>Answered Title</code>, <code>Date Answered</code>, <code>Answer Explanation</code>. Multi-sheet <code>.xlsx</code> files use sheet names as Groups if no Group column is present.</p>
+              <div class="import-controls">
+                <label class="btn btn-secondary file-btn">
+                  Choose .xlsx or .csv File
+                  <input type="file" id="input-import-spreadsheet" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+                </label>
+                <button type="button" id="btn-download-template" class="btn btn-ghost">Download Sample Template (.csv)</button>
+              </div>
+              <div id="import-preview-box" class="import-preview hidden">
+                <div id="import-preview-summary"></div>
+                <div class="import-mode-row">
+                  <label class="radio-row">
+                    <input type="radio" name="import-mode" value="merge" checked />
+                    <span>Merge with existing prayers</span>
+                  </label>
+                  <label class="radio-row">
+                    <input type="radio" name="import-mode" value="replace" />
+                    <span>Replace all existing data</span>
+                  </label>
+                </div>
+                <div class="import-preview-actions">
+                  <button type="button" id="btn-cancel-import" class="btn btn-secondary btn-sm">Cancel</button>
+                  <button type="button" id="btn-confirm-import" class="btn btn-primary btn-sm">Confirm Import</button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
-        <!-- Updates & About -->
-        <section class="settings-section">
-          <h4>About &amp; Updates</h4>
-          <div class="about-row">
-            <div>
-              <strong>The Intercessor</strong> &mdash; Version 16
-              <p id="update-check-status" class="small-muted">Offline-ready Progressive Web App</p>
+        <!-- Collapsible Shelf: Persistent Backup & Export -->
+        <section class="settings-section settings-section-shelf">
+          <div class="collapsible-form-section">
+            <button type="button" id="btn-toggle-settings-backup" class="collapsible-form-toggle" aria-expanded="false" aria-controls="settings-backup-body">
+              <span>Persistent Data &amp; Backups (Unencrypted)</span>
+              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <div id="settings-backup-body" class="collapsible-form-body hidden">
+              <p class="small-muted">All changes auto-save on this device. Export a plain JSON backup or CSV spreadsheet anytime to keep a copy or transfer devices.</p>
+              <div class="settings-btn-row">
+                <button type="button" id="btn-export-json" class="btn btn-secondary">Export JSON Backup</button>
+                <label class="btn btn-secondary file-btn">
+                  Restore JSON Backup
+                  <input type="file" id="input-restore-json" accept=".json,.txt,application/json,text/plain" hidden />
+                </label>
+                <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
+              </div>
             </div>
-            <button type="button" id="btn-check-updates" class="btn btn-secondary">Check for Updates</button>
           </div>
         </section>
       </div>
@@ -796,12 +817,20 @@
   <!-- Toast -->
   <!-- Floating Top / Bottom Jump Arrows -->
   <div id="floating-scroll-jumps" class="floating-scroll-jumps hidden" aria-label="Quick scroll navigation">
-    <button type="button" id="btn-jump-scroll-top" class="floating-jump-btn" title="Jump to top" aria-label="Jump to top">&#8593;</button>
-    <button type="button" id="btn-jump-scroll-bottom" class="floating-jump-btn" title="Jump to bottom" aria-label="Jump to bottom">&#8595;</button>
+    <button type="button" id="btn-jump-scroll-top" class="floating-jump-btn" title="Jump to top" aria-label="Jump to top">
+      <svg class="floating-jump-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M12 4.5L3 18.5h18L12 4.5z" fill="currentColor"></path>
+      </svg>
+    </button>
+    <button type="button" id="btn-jump-scroll-bottom" class="floating-jump-btn" title="Jump to bottom" aria-label="Jump to bottom">
+      <svg class="floating-jump-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M12 19.5L3 5.5h18L12 19.5z" fill="currentColor"></path>
+      </svg>
+    </button>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=16"></script>
+  <script src="./app.js?v=17"></script>
 </body>
 </html>
